@@ -39,5 +39,8 @@
     "tailwindcss": "^3.4.17",
     "typescript": "~5.6.2",
     "vite": "^6.0.5"
+  },
+  "overrides": {
+    "rollup": "npm:@rollup/wasm-node@^4.34.9"
   }
 }
