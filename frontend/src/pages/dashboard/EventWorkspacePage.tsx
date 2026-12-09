@@ -1,19 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Alert,
-  Button,
-  Card,
-  Dropdown,
-  message,
-  Popconfirm,
-  Skeleton,
-  Space,
-  Tabs,
-  Tag,
-  Typography,
-} from 'antd';
-import { ArrowLeft, Copy, ExternalLink, MoreVertical } from 'lucide-react';
+import { ArrowLeft, Copy, ExternalLink, Trash2 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { toast } from 'sonner';
 import { EventManagementTab } from '../../components/builder/EventManagementTab';
 import { EventBasicsForm } from '../../components/builder/EventBasicsForm';
 import { LandingPageBuilder } from '../../components/builder/LandingPageBuilder';
@@ -22,8 +10,12 @@ import { TicketsManager } from '../../components/builder/TicketsManager';
 import type { EventDetailResponse, EventStatus } from '../../types';
 import { api, extractErrorMessage } from '../../utils/api';
 import { formatEventDate, formatTime12h, STATUS_BADGE_MAP } from '../../utils/formatters';
-
-const { Title, Text } = Typography;
+import { Card, CardContent } from '../../components/ui/card';
+import { Button } from '../../components/ui/button';
+import { Badge } from '../../components/ui/badge';
+import { Alert } from '../../components/ui/alert';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../components/ui/dialog';
 
 export const EventWorkspacePage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -31,6 +23,8 @@ export const EventWorkspacePage: React.FC = () => {
   const [detail, setDetail] = useState<EventDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const loadDetail = async () => {
     setLoading(true);
@@ -53,21 +47,26 @@ export const EventWorkspacePage: React.FC = () => {
     if (!detail) return;
     try {
       const res = await api.patch(`/events/${detail.event.id}/status`, { status });
-      setDetail((prev) => (prev ? { ...prev, event: { ...prev.event, status: res.data.data.event.status } } : prev));
-      message.success(`Event status updated to ${status}`);
+      setDetail((prev) =>
+        prev ? { ...prev, event: { ...prev.event, status: res.data.data.event.status } } : prev
+      );
+      toast.success(`Event status updated to ${status}`);
     } catch (err) {
-      message.error(extractErrorMessage(err, 'Status update failed'));
+      toast.error(extractErrorMessage(err, 'Status update failed'));
     }
   };
 
   const handleDeleteEvent = async () => {
     if (!detail) return;
+    setDeleting(true);
     try {
       await api.delete(`/events/${detail.event.id}`);
-      message.success('Event deleted');
+      toast.success('Event deleted');
       navigate('/dashboard/events');
     } catch (err) {
-      message.error(extractErrorMessage(err, 'Failed to delete event'));
+      toast.error(extractErrorMessage(err, 'Failed to delete event'));
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -75,13 +74,16 @@ export const EventWorkspacePage: React.FC = () => {
     if (!detail) return;
     const url = `${window.location.origin}/event/${detail.event.slug}`;
     navigator.clipboard.writeText(url);
-    message.success('Public link copied');
+    toast.success('Public link copied');
   };
 
   if (loading) {
     return (
       <Card>
-        <Skeleton active paragraph={{ rows: 8 }} />
+        <CardContent className="p-6 space-y-3">
+          <div className="h-8 w-64 bg-slate-200 rounded animate-pulse" />
+          <div className="h-48 w-full bg-slate-100 rounded animate-pulse" />
+        </CardContent>
       </Card>
     );
   }
@@ -89,112 +91,115 @@ export const EventWorkspacePage: React.FC = () => {
   if (error || !detail) {
     return (
       <div className="space-y-3">
-        <Button icon={<ArrowLeft size={14} />} onClick={() => navigate('/dashboard/events')}>
-          Back to Events
+        <Button variant="outline" onClick={() => navigate('/dashboard/events')}>
+          <ArrowLeft size={14} />
+          <span>Back to Events</span>
         </Button>
-        <Alert type="error" message={error || 'Event not found'} showIcon />
+        <Alert variant="error" description={error || 'Event not found'} />
       </div>
     );
   }
 
   const { event } = detail;
-  const badge = STATUS_BADGE_MAP[event.status] || { label: event.status, color: 'default' };
+  const badge = STATUS_BADGE_MAP[event.status] || {
+    label: event.status,
+    variant: 'default' as const,
+  };
   const publicUrl = `${window.location.origin}/event/${event.slug}`;
 
   return (
     <div className="space-y-5">
       <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
-          <Button
-            type="text"
-            icon={<ArrowLeft size={14} />}
+          <button
+            type="button"
             onClick={() => navigate('/dashboard/events')}
-            className="px-0 mb-1 text-slate-600"
+            className="inline-flex items-center gap-1.5 text-sm text-slate-600 hover:text-slate-900 mb-1.5"
           >
-            All Events
-          </Button>
+            <ArrowLeft size={14} />
+            <span>All Events</span>
+          </button>
           <div className="flex flex-wrap items-center gap-2.5">
-            <Title level={3} className="!mb-0">
-              {event.title}
-            </Title>
-            <Tag color={badge.color}>{badge.label}</Tag>
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-900">{event.title}</h1>
+            <Badge variant={badge.variant}>{badge.label}</Badge>
           </div>
-          <Text type="secondary" className="text-sm block mt-1">
+          <p className="text-sm text-slate-500 mt-1">
             {formatEventDate(event.event_date)} · {formatTime12h(event.start_time)} –{' '}
             {formatTime12h(event.end_time)} ·{' '}
             {event.event_mode === 'online' ? 'Online' : event.venue_name || 'In-Person'}
-          </Text>
+          </p>
           {event.status === 'taken_down' && (
             <Alert
-              type="error"
-              showIcon
+              variant="error"
               className="mt-3"
-              message="Event Taken Down by Platform Admin"
+              title="Event Taken Down by Platform Admin"
               description={event.takedown_reason || 'Please contact platform support.'}
             />
           )}
         </div>
 
-        <Space wrap>
-          <Button icon={<Copy size={14} />} onClick={copyPublicUrl}>
-            Copy Link
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" onClick={copyPublicUrl}>
+            <Copy size={14} />
+            <span>Copy Link</span>
           </Button>
           {event.status !== 'draft' && event.status !== 'taken_down' && (
             <Link to={`/event/${event.slug}`} target="_blank">
-              <Button icon={<ExternalLink size={14} />}>View Public Page</Button>
+              <Button variant="outline" size="sm">
+                <ExternalLink size={14} />
+                <span>View Public Page</span>
+              </Button>
             </Link>
           )}
 
           {event.status === 'draft' && (
-            <Button type="primary" onClick={() => handleStatusChange('published')} className="bg-emerald-600">
+            <Button
+              size="sm"
+              className="bg-emerald-600 hover:bg-emerald-700"
+              onClick={() => handleStatusChange('published')}
+            >
               Publish Event
             </Button>
           )}
 
           {event.status === 'published' && (
-            <Button onClick={() => handleStatusChange('closed')}>Close Registrations</Button>
+            <>
+              <Button variant="outline" size="sm" onClick={() => handleStatusChange('closed')}>
+                Close Registrations
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => handleStatusChange('draft')}>
+                Unpublish
+              </Button>
+            </>
           )}
 
           {event.status === 'closed' && (
-            <Button type="primary" onClick={() => handleStatusChange('published')}>
+            <Button size="sm" onClick={() => handleStatusChange('published')}>
               Reopen Registrations
             </Button>
           )}
 
-          <Dropdown
-            menu={{
-              items: [
-                event.status === 'published'
-                  ? {
-                      key: 'draft',
-                      label: 'Unpublish (Move to Draft)',
-                      onClick: () => handleStatusChange('draft'),
-                    }
-                  : null,
-                event.status !== 'cancelled' && event.status !== 'taken_down'
-                  ? {
-                      key: 'cancel',
-                      label: 'Cancel Event',
-                      danger: true,
-                      onClick: () => handleStatusChange('cancelled'),
-                    }
-                  : null,
-              ].filter(Boolean) as any[],
-            }}
-            trigger={['click']}
-          >
-            <Button icon={<MoreVertical size={15} />} />
-          </Dropdown>
+          {event.status !== 'cancelled' && event.status !== 'taken_down' && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="text-amber-700"
+              onClick={() => handleStatusChange('cancelled')}
+            >
+              Cancel Event
+            </Button>
+          )}
 
-          <Popconfirm
-            title="Delete event permanently?"
-            description="All landing page data and participant registrations will be removed."
-            onConfirm={handleDeleteEvent}
-            okButtonProps={{ danger: true }}
+          <Button
+            variant="outline"
+            size="sm"
+            className="text-red-600 hover:bg-red-50"
+            onClick={() => setDeleteDialogOpen(true)}
           >
-            <Button danger>Delete</Button>
-          </Popconfirm>
-        </Space>
+            <Trash2 size={14} />
+            <span>Delete</span>
+          </Button>
+        </div>
       </div>
 
       {event.status === 'published' && (
@@ -205,87 +210,97 @@ export const EventWorkspacePage: React.FC = () => {
               {publicUrl}
             </a>
           </span>
-          <span className="text-xs text-blue-700">Anyone can open and register without logging in.</span>
+          <span className="text-xs text-blue-700">
+            Anyone can open and register without logging in.
+          </span>
         </div>
       )}
 
-      <Tabs
-        defaultActiveKey="overview"
-        type="card"
-        items={[
-          {
-            key: 'overview',
-            label: 'Participants & Stats',
-            children: (
-              <EventManagementTab
-                eventId={event.id}
-                eventSlug={event.slug}
-                tickets={detail.tickets}
-                formFields={detail.formFields}
-              />
-            ),
-          },
-          {
-            key: 'landing',
-            label: 'Landing Page Builder',
-            children: (
-              <LandingPageBuilder
-                event={event}
-                initialLanding={detail.landingPage}
-                formFields={detail.formFields}
-                tickets={detail.tickets}
-                onSaved={(updated) =>
-                  setDetail((prev) => (prev ? { ...prev, landingPage: updated } : prev))
-                }
-              />
-            ),
-          },
-          {
-            key: 'form',
-            label: 'Registration Form',
-            children: (
-              <FormBuilder
-                eventId={event.id}
-                initialFields={detail.formFields}
-                onSaved={(fields) =>
-                  setDetail((prev) => (prev ? { ...prev, formFields: fields } : prev))
-                }
-              />
-            ),
-          },
-          {
-            key: 'tickets',
-            label: 'Tickets & Capacity',
-            children: (
-              <TicketsManager
-                event={event}
-                initialTickets={detail.tickets}
-                onSaved={(updatedDetail) => setDetail(updatedDetail)}
-              />
-            ),
-          },
-          {
-            key: 'details',
-            label: 'Event Details',
-            children: (
-              <EventBasicsForm
-                initialEvent={event}
-                submitLabel="Update Event Details"
-                onSubmitValues={async (payload) => {
-                  try {
-                    const res = await api.put(`/events/${event.id}`, payload);
-                    setDetail(res.data.data);
-                    message.success('Event details updated');
-                  } catch (err) {
-                    message.error(extractErrorMessage(err, 'Failed to update event'));
-                    throw err;
-                  }
-                }}
-              />
-            ),
-          },
-        ]}
-      />
+      <Tabs defaultValue="overview">
+        <TabsList>
+          <TabsTrigger value="overview">Participants &amp; Stats</TabsTrigger>
+          <TabsTrigger value="landing">Landing Page Builder</TabsTrigger>
+          <TabsTrigger value="form">Registration Form</TabsTrigger>
+          <TabsTrigger value="tickets">Tickets &amp; Capacity</TabsTrigger>
+          <TabsTrigger value="details">Event Details</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="overview">
+          <EventManagementTab
+            eventId={event.id}
+            eventSlug={event.slug}
+            tickets={detail.tickets}
+            formFields={detail.formFields}
+          />
+        </TabsContent>
+
+        <TabsContent value="landing">
+          <LandingPageBuilder
+            event={event}
+            initialLanding={detail.landingPage}
+            formFields={detail.formFields}
+            tickets={detail.tickets}
+            onSaved={(updated) =>
+              setDetail((prev) => (prev ? { ...prev, landingPage: updated } : prev))
+            }
+          />
+        </TabsContent>
+
+        <TabsContent value="form">
+          <FormBuilder
+            eventId={event.id}
+            initialFields={detail.formFields}
+            onSaved={(fields) =>
+              setDetail((prev) => (prev ? { ...prev, formFields: fields } : prev))
+            }
+          />
+        </TabsContent>
+
+        <TabsContent value="tickets">
+          <TicketsManager
+            event={event}
+            initialTickets={detail.tickets}
+            onSaved={(updatedDetail) => setDetail(updatedDetail)}
+          />
+        </TabsContent>
+
+        <TabsContent value="details">
+          <EventBasicsForm
+            initialEvent={event}
+            submitLabel="Update Event Details"
+            onSubmitValues={async (payload) => {
+              try {
+                const res = await api.put(`/events/${event.id}`, payload);
+                setDetail(res.data.data);
+                toast.success('Event details updated');
+              } catch (err) {
+                toast.error(extractErrorMessage(err, 'Failed to update event'));
+                throw err;
+              }
+            }}
+          />
+        </TabsContent>
+      </Tabs>
+
+      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete event permanently?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-slate-600 mb-4">
+            All landing page data and participant registrations for <strong>{event.title}</strong>{' '}
+            will be removed.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setDeleteDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="destructive" disabled={deleting} onClick={handleDeleteEvent}>
+              {deleting ? 'Deleting...' : 'Delete Permanently'}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

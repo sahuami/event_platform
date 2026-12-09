@@ -36,10 +36,13 @@ export function formatDateTime(iso?: string | null): string {
   });
 }
 
-export const STATUS_BADGE_MAP: Record<EventStatus, { label: string; color: string }> = {
-  draft: { label: 'Draft', color: 'default' },
-  published: { label: 'Published', color: 'green' },
-  closed: { label: 'Closed', color: 'orange' },
-  cancelled: { label: 'Cancelled', color: 'red' },
-  taken_down: { label: 'Taken Down', color: 'volcano' },
+export const STATUS_BADGE_MAP: Record<
+  EventStatus,
+  { label: string; variant: 'default' | 'green' | 'orange' | 'red' | 'blue' | 'dark' }
+> = {
+  draft: { label: 'Draft', variant: 'default' },
+  published: { label: 'Published', variant: 'green' },
+  closed: { label: 'Closed', variant: 'orange' },
+  cancelled: { label: 'Cancelled', variant: 'red' },
+  taken_down: { label: 'Taken Down', variant: 'red' },
 };

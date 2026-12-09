@@ -1,21 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Button,
-  Card,
-  Col,
-  DatePicker,
-  Descriptions,
-  Drawer,
-  Empty,
-  Input,
-  message,
-  Progress,
-  Row,
-  Select,
-  Statistic,
-  Table,
-  Tag,
-} from 'antd';
 import { Download, Eye, Search } from 'lucide-react';
 import {
   Area,
@@ -26,12 +9,28 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type dayjs from 'dayjs';
-import type { EventAnalytics, FormFieldConfig, RegistrationRecord, TicketCategory } from '../../types';
+import { toast } from 'sonner';
+import type {
+  EventAnalytics,
+  FormFieldConfig,
+  RegistrationRecord,
+  TicketCategory,
+} from '../../types';
 import { api, extractErrorMessage, resolveAssetUrl } from '../../utils/api';
 import { formatDateTime } from '../../utils/formatters';
-
-const { RangePicker } = DatePicker;
+import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
+import { Button } from '../ui/button';
+import { Input } from '../ui/input';
+import { Badge } from '../ui/badge';
+import { Progress } from '../ui/progress';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../ui/select';
+import { Sheet, SheetContent, SheetTitle } from '../ui/sheet';
 
 interface EventManagementTabProps {
   eventId: number;
@@ -54,19 +53,23 @@ export const EventManagementTab: React.FC<EventManagementTabProps> = ({
   const [exporting, setExporting] = useState(false);
 
   const [search, setSearch] = useState('');
-  const [ticketFilter, setTicketFilter] = useState<string>('');
-  const [dateRange, setDateRange] = useState<[dayjs.Dayjs | null, dayjs.Dayjs | null] | null>(null);
+  const [ticketFilter, setTicketFilter] = useState<string>('all');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [selectedParticipant, setSelectedParticipant] = useState<RegistrationRecord | null>(null);
+
+  const pageSize = 15;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   const buildFilterParams = () => {
     const params: Record<string, string | number> = {
       page,
-      limit: 15,
+      limit: pageSize,
     };
     if (search.trim()) params.search = search.trim();
-    if (ticketFilter) params.ticketCategoryId = ticketFilter;
-    if (dateRange?.[0]) params.startDate = dateRange[0].format('YYYY-MM-DD');
-    if (dateRange?.[1]) params.endDate = dateRange[1].format('YYYY-MM-DD');
+    if (ticketFilter && ticketFilter !== 'all') params.ticketCategoryId = ticketFilter;
+    if (startDate) params.startDate = startDate;
+    if (endDate) params.endDate = endDate;
     return params;
   };
 
@@ -75,7 +78,7 @@ export const EventManagementTab: React.FC<EventManagementTabProps> = ({
       const res = await api.get(`/events/${eventId}/analytics`);
       setAnalytics(res.data.data);
     } catch (err) {
-      message.error(extractErrorMessage(err, 'Failed to load analytics'));
+      toast.error(extractErrorMessage(err, 'Failed to load analytics'));
     }
   };
 
@@ -88,7 +91,7 @@ export const EventManagementTab: React.FC<EventManagementTabProps> = ({
       setRegistrations(res.data.data.items || []);
       setTotal(res.data.data.total || 0);
     } catch (err) {
-      message.error(extractErrorMessage(err, 'Failed to fetch participants'));
+      toast.error(extractErrorMessage(err, 'Failed to fetch participants'));
     } finally {
       setLoadingRegs(false);
     }
@@ -100,7 +103,7 @@ export const EventManagementTab: React.FC<EventManagementTabProps> = ({
 
   useEffect(() => {
     fetchRegistrations();
-  }, [eventId, page, ticketFilter, dateRange]);
+  }, [eventId, page, ticketFilter, startDate, endDate]);
 
   const handleExportCsv = async () => {
     setExporting(true);
@@ -119,7 +122,7 @@ export const EventManagementTab: React.FC<EventManagementTabProps> = ({
       link.remove();
       window.URL.revokeObjectURL(url);
     } catch (err) {
-      message.error(extractErrorMessage(err, 'Failed to export CSV'));
+      toast.error(extractErrorMessage(err, 'Failed to export CSV'));
     } finally {
       setExporting(false);
     }
@@ -127,104 +130,69 @@ export const EventManagementTab: React.FC<EventManagementTabProps> = ({
 
   const fieldLabelMap = new Map(formFields.map((f) => [f.field_key, f.label]));
 
-  const columns = [
-    {
-      title: 'Reg ID',
-      dataIndex: 'registration_code',
-      key: 'code',
-      render: (val: string) => <code className="text-xs font-semibold text-blue-700">{val}</code>,
-    },
-    {
-      title: 'Participant',
-      key: 'participant',
-      render: (_: unknown, r: RegistrationRecord) => (
-        <div>
-          <div className="font-medium text-slate-900">{r.participant_name}</div>
-          <div className="text-xs text-slate-500">{r.participant_email}</div>
-        </div>
-      ),
-    },
-    {
-      title: 'Phone',
-      dataIndex: 'participant_phone',
-      key: 'phone',
-      render: (val: string | null) => val || '—',
-    },
-    {
-      title: 'Ticket',
-      dataIndex: 'ticket_name',
-      key: 'ticket',
-      render: (val: string) => <Tag color="blue">{val}</Tag>,
-    },
-    {
-      title: 'Registered At',
-      dataIndex: 'created_at',
-      key: 'created',
-      render: (val: string) => <span className="text-xs text-slate-500">{formatDateTime(val)}</span>,
-    },
-    {
-      title: 'Details',
-      key: 'view',
-      render: (_: unknown, r: RegistrationRecord) => (
-        <Button
-          size="small"
-          icon={<Eye size={13} />}
-          onClick={() => setSelectedParticipant(r)}
-        >
-          View
-        </Button>
-      ),
-    },
-  ];
-
   return (
     <div className="space-y-5">
-      <Row gutter={[16, 16]}>
-        <Col xs={24} sm={8}>
-          <Card className="border-slate-200 rounded-xl">
-            <Statistic title="Total Registrations" value={analytics?.totalRegistrations || 0} />
-          </Card>
-        </Col>
-        <Col xs={24} sm={8}>
-          <Card className="border-slate-200 rounded-xl">
-            <Statistic title="Maximum Capacity" value={analytics?.maxCapacity || 0} />
-          </Card>
-        </Col>
-        <Col xs={24} sm={8}>
-          <Card className="border-slate-200 rounded-xl">
-            <Statistic title="Seats Remaining" value={analytics?.seatsRemaining || 0} />
-          </Card>
-        </Col>
-      </Row>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <Card>
+          <CardContent className="p-5">
+            <div className="text-xs font-medium text-slate-500">Total Registrations</div>
+            <div className="text-2xl font-bold text-slate-900 mt-1">
+              {analytics?.totalRegistrations || 0}
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-5">
+            <div className="text-xs font-medium text-slate-500">Maximum Capacity</div>
+            <div className="text-2xl font-bold text-slate-900 mt-1">
+              {analytics?.maxCapacity || 0}
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-5">
+            <div className="text-xs font-medium text-slate-500">Seats Remaining</div>
+            <div className="text-2xl font-bold text-slate-900 mt-1">
+              {analytics?.seatsRemaining || 0}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
 
-      <Row gutter={[16, 16]}>
-        <Col xs={24} lg={10}>
-          <Card title="Registrations by Ticket Category" className="border-slate-200 rounded-xl h-full">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <Card className="lg:col-span-5">
+          <CardHeader>
+            <CardTitle className="text-sm">Registrations by Ticket Category</CardTitle>
+          </CardHeader>
+          <CardContent>
             {analytics && analytics.ticketBreakdown.length > 0 ? (
               <div className="space-y-4">
                 {analytics.ticketBreakdown.map((tb) => {
                   const pct = tb.quantity > 0 ? Math.round((tb.soldCount / tb.quantity) * 100) : 0;
                   return (
                     <div key={tb.id}>
-                      <div className="flex justify-between text-sm mb-1">
+                      <div className="flex justify-between text-sm mb-1.5">
                         <span className="font-medium text-slate-800">{tb.name}</span>
-                        <span className="text-slate-600">
+                        <span className="text-slate-600 text-xs">
                           {tb.soldCount} / {tb.quantity} ({tb.remaining} left)
                         </span>
                       </div>
-                      <Progress percent={pct} showInfo={false} strokeColor="#1d4ed8" />
+                      <Progress value={pct} />
                     </div>
                   );
                 })}
               </div>
             ) : (
-              <Empty description="No ticket categories" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+              <div className="text-sm text-slate-500 py-8 text-center">No ticket categories</div>
             )}
-          </Card>
-        </Col>
+          </CardContent>
+        </Card>
 
-        <Col xs={24} lg={14}>
-          <Card title="Registrations Over Time" className="border-slate-200 rounded-xl h-full">
+        <Card className="lg:col-span-7">
+          <CardHeader>
+            <CardTitle className="text-sm">Registrations Over Time</CardTitle>
+          </CardHeader>
+          <CardContent>
             {analytics && analytics.registrationsOverTime.length > 0 ? (
               <div className="h-56">
                 <ResponsiveContainer width="100%" height="100%">
@@ -244,135 +212,236 @@ export const EventManagementTab: React.FC<EventManagementTabProps> = ({
                 </ResponsiveContainer>
               </div>
             ) : (
-              <Empty
-                description="Chart will populate as participants register"
-                image={Empty.PRESENTED_IMAGE_SIMPLE}
-              />
+              <div className="text-sm text-slate-500 py-14 text-center">
+                Chart will populate as participants register
+              </div>
             )}
-          </Card>
-        </Col>
-      </Row>
+          </CardContent>
+        </Card>
+      </div>
 
-      <Card
-        title={`Participants (${total})`}
-        className="border-slate-200 rounded-xl"
-        extra={
-          <Button
-            icon={<Download size={14} />}
-            loading={exporting}
-            onClick={handleExportCsv}
-          >
-            Export CSV
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <CardTitle>Participants ({total})</CardTitle>
+          <Button variant="outline" size="sm" disabled={exporting} onClick={handleExportCsv}>
+            <Download size={14} />
+            <span>{exporting ? 'Exporting...' : 'Export CSV'}</span>
           </Button>
-        }
-      >
-        <div className="flex flex-wrap gap-3 mb-4">
-          <Input
-            prefix={<Search size={14} className="text-slate-400" />}
-            placeholder="Search name, email, phone, or ID..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onPressEnter={() => {
-              setPage(1);
-              fetchRegistrations();
-            }}
-            allowClear
-            className="w-full sm:w-64"
-          />
-          <Button
-            onClick={() => {
-              setPage(1);
-              fetchRegistrations();
-            }}
-          >
-            Search
-          </Button>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex flex-wrap gap-3 items-center">
+            <div className="relative w-full sm:w-64">
+              <Search size={14} className="text-slate-400 absolute left-3 top-3" />
+              <Input
+                placeholder="Search name, email, phone, or ID..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    setPage(1);
+                    fetchRegistrations();
+                  }
+                }}
+                className="pl-9"
+              />
+            </div>
 
-          <Select
-            value={ticketFilter}
-            onChange={(v) => {
-              setPage(1);
-              setTicketFilter(v);
-            }}
-            className="w-full sm:w-48"
-            options={[
-              { value: '', label: 'All Ticket Categories' },
-              ...tickets
-                .filter((t) => t.id)
-                .map((t) => ({ value: String(t.id), label: t.name })),
-            ]}
-          />
+            <Button
+              variant="outline"
+              onClick={() => {
+                setPage(1);
+                fetchRegistrations();
+              }}
+            >
+              Search
+            </Button>
 
-          <RangePicker
-            onChange={(vals) => {
-              setPage(1);
-              setDateRange(vals as [dayjs.Dayjs | null, dayjs.Dayjs | null] | null);
-            }}
-          />
-        </div>
+            <div className="w-full sm:w-48">
+              <Select
+                value={ticketFilter}
+                onValueChange={(v) => {
+                  setPage(1);
+                  setTicketFilter(v);
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="All Ticket Categories" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Ticket Categories</SelectItem>
+                  {tickets
+                    .filter((t) => t.id)
+                    .map((t) => (
+                      <SelectItem key={t.id} value={String(t.id)}>
+                        {t.name}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            </div>
 
-        <Table
-          rowKey="id"
-          loading={loadingRegs}
-          dataSource={registrations}
-          columns={columns}
-          scroll={{ x: 680 }}
-          pagination={{
-            current: page,
-            pageSize: 15,
-            total,
-            onChange: (p) => setPage(p),
-          }}
-        />
+            <Input
+              type="date"
+              className="w-36"
+              value={startDate}
+              onChange={(e) => {
+                setPage(1);
+                setStartDate(e.target.value);
+              }}
+              title="From date"
+            />
+            <Input
+              type="date"
+              className="w-36"
+              value={endDate}
+              onChange={(e) => {
+                setPage(1);
+                setEndDate(e.target.value);
+              }}
+              title="To date"
+            />
+          </div>
+
+          {loadingRegs ? (
+            <div className="py-10 text-center text-sm text-slate-500">Loading participants...</div>
+          ) : registrations.length === 0 ? (
+            <div className="py-10 text-center text-sm text-slate-500">No participants found</div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                  <tr>
+                    <th className="py-3 pr-4">Reg ID</th>
+                    <th className="py-3 pr-4">Participant</th>
+                    <th className="py-3 pr-4">Phone</th>
+                    <th className="py-3 pr-4">Ticket</th>
+                    <th className="py-3 pr-4">Registered At</th>
+                    <th className="py-3 text-right">Details</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {registrations.map((r) => (
+                    <tr key={r.id} className="hover:bg-slate-50/70">
+                      <td className="py-3 pr-4">
+                        <code className="text-xs font-semibold text-blue-700">
+                          {r.registration_code}
+                        </code>
+                      </td>
+                      <td className="py-3 pr-4">
+                        <div className="font-medium text-slate-900">{r.participant_name}</div>
+                        <div className="text-xs text-slate-500">{r.participant_email}</div>
+                      </td>
+                      <td className="py-3 pr-4 text-slate-700">{r.participant_phone || '—'}</td>
+                      <td className="py-3 pr-4">
+                        <Badge variant="blue">{r.ticket_name}</Badge>
+                      </td>
+                      <td className="py-3 pr-4 text-xs text-slate-500 whitespace-nowrap">
+                        {formatDateTime(r.created_at)}
+                      </td>
+                      <td className="py-3 text-right">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setSelectedParticipant(r)}
+                        >
+                          <Eye size={13} />
+                          <span>View</span>
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between pt-3 border-t border-slate-100 text-xs text-slate-600">
+              <span>
+                Page {page} of {totalPages}
+              </span>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => p - 1)}
+                >
+                  Previous
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => p + 1)}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          )}
+        </CardContent>
       </Card>
 
-      <Drawer
-        title={selectedParticipant ? `Participant: ${selectedParticipant.participant_name}` : ''}
+      <Sheet
         open={Boolean(selectedParticipant)}
-        onClose={() => setSelectedParticipant(null)}
-        width={480}
+        onOpenChange={(open) => !open && setSelectedParticipant(null)}
       >
-        {selectedParticipant && (
-          <div className="space-y-4">
-            <Descriptions bordered column={1} size="small">
-              <Descriptions.Item label="Registration ID">
-                <code>{selectedParticipant.registration_code}</code>
-              </Descriptions.Item>
-              <Descriptions.Item label="Ticket Category">
-                <Tag color="blue">{selectedParticipant.ticket_name}</Tag>
-              </Descriptions.Item>
-              <Descriptions.Item label="Registered At">
-                {formatDateTime(selectedParticipant.created_at)}
-              </Descriptions.Item>
-            </Descriptions>
+        <SheetContent>
+          <SheetTitle className="text-lg font-semibold text-slate-900 mb-4">
+            {selectedParticipant ? `Participant: ${selectedParticipant.participant_name}` : ''}
+          </SheetTitle>
 
-            <div className="font-semibold text-sm text-slate-800 pt-2">Submitted Form Responses</div>
-            <Descriptions bordered column={1} size="small">
-              {Object.entries(selectedParticipant.form_responses || {}).map(([key, val]) => {
-                const label = fieldLabelMap.get(key) || key;
-                const display = Array.isArray(val) ? val.join(', ') : String(val || '—');
-                const isUpload = typeof val === 'string' && val.startsWith('/uploads/');
-                return (
-                  <Descriptions.Item key={key} label={label}>
-                    {isUpload ? (
-                      <a
-                        href={resolveAssetUrl(val)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-blue-600 underline"
-                      >
-                        View Uploaded File
-                      </a>
-                    ) : (
-                      display
-                    )}
-                  </Descriptions.Item>
-                );
-              })}
-            </Descriptions>
-          </div>
-        )}
-      </Drawer>
+          {selectedParticipant && (
+            <div className="space-y-5 text-sm">
+              <div className="border border-slate-200 rounded-lg divide-y divide-slate-100">
+                <div className="flex justify-between p-3">
+                  <span className="text-slate-500">Registration ID</span>
+                  <code className="font-semibold text-blue-700">
+                    {selectedParticipant.registration_code}
+                  </code>
+                </div>
+                <div className="flex justify-between p-3">
+                  <span className="text-slate-500">Ticket Category</span>
+                  <Badge variant="blue">{selectedParticipant.ticket_name}</Badge>
+                </div>
+                <div className="flex justify-between p-3">
+                  <span className="text-slate-500">Registered At</span>
+                  <span>{formatDateTime(selectedParticipant.created_at)}</span>
+                </div>
+              </div>
+
+              <div>
+                <div className="font-semibold text-slate-800 mb-2">Submitted Form Responses</div>
+                <div className="border border-slate-200 rounded-lg divide-y divide-slate-100">
+                  {Object.entries(selectedParticipant.form_responses || {}).map(([key, val]) => {
+                    const label = fieldLabelMap.get(key) || key;
+                    const display = Array.isArray(val) ? val.join(', ') : String(val || '—');
+                    const isUpload = typeof val === 'string' && val.startsWith('/uploads/');
+                    return (
+                      <div key={key} className="p-3 space-y-1">
+                        <div className="text-xs font-medium text-slate-500">{label}</div>
+                        {isUpload ? (
+                          <a
+                            href={resolveAssetUrl(val)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-blue-600 underline font-medium"
+                          >
+                            View Uploaded File
+                          </a>
+                        ) : (
+                          <div className="text-slate-900 break-words">{display}</div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 };

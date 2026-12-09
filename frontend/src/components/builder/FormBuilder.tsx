@@ -1,15 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Button,
-  Card,
-  Input,
-  InputNumber,
-  message,
-  Select,
-  Switch,
-  Tag,
-} from 'antd';
-import {
   DndContext,
   closestCenter,
   KeyboardSensor,
@@ -27,8 +17,21 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { ArrowDown, ArrowUp, GripVertical, Plus, Save, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
 import type { FormFieldConfig, FormFieldType } from '../../types';
 import { api, extractErrorMessage } from '../../utils/api';
+import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
+import { Button } from '../ui/button';
+import { Input } from '../ui/input';
+import { Badge } from '../ui/badge';
+import { Switch } from '../ui/switch';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../ui/select';
 
 interface FormBuilderProps {
   eventId: number;
@@ -62,15 +65,20 @@ const FIELD_PRESETS: FormFieldConfig[] = [
 ];
 
 function slugifyFieldKey(label: string): string {
-  return label
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 60) || `field_${Date.now()}`;
+  return (
+    label
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 60) || `field_${Date.now()}`
+  );
 }
 
-const SortableFieldRow: React.FC<{ id: string; children: React.ReactNode }> = ({ id, children }) => {
+const SortableFieldRow: React.FC<{ id: string; children: React.ReactNode }> = ({
+  id,
+  children,
+}) => {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id });
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -84,7 +92,7 @@ const SortableFieldRow: React.FC<{ id: string; children: React.ReactNode }> = ({
           type="button"
           {...attributes}
           {...listeners}
-          className="cursor-grab text-slate-400 hover:text-slate-700 bg-transparent border-0 p-1 mt-1"
+          className="cursor-grab text-slate-400 hover:text-slate-700 p-1 mt-1"
           title="Drag to reorder"
         >
           <GripVertical size={16} />
@@ -138,16 +146,14 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({ eventId, initialFields
 
   const addPreset = (preset: FormFieldConfig) => {
     if (fields.some((f) => f.field_key === preset.field_key)) {
-      message.info(`"${preset.label}" is already in the form`);
+      toast.info(`"${preset.label}" is already in the form`);
       return;
     }
     setFields((prev) => [...prev, { ...preset }]);
   };
 
   const updateField = (index: number, patch: Partial<FormFieldConfig>) => {
-    setFields((prev) =>
-      prev.map((item, idx) => (idx === index ? { ...item, ...patch } : item))
-    );
+    setFields((prev) => prev.map((item, idx) => (idx === index ? { ...item, ...patch } : item)));
   };
 
   const moveField = (index: number, dir: -1 | 1) => {
@@ -158,7 +164,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({ eventId, initialFields
 
   const handleSave = async () => {
     if (fields.length === 0) {
-      message.error('Add at least one registration field');
+      toast.error('Add at least one registration field');
       return;
     }
 
@@ -176,11 +182,14 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({ eventId, initialFields
 
     for (const f of prepared) {
       if (!f.label) {
-        message.error('Every field must have a label');
+        toast.error('Every field must have a label');
         return;
       }
-      if (['dropdown', 'radio', 'checkbox'].includes(f.field_type) && (!f.options || f.options.length === 0)) {
-        message.error(`Add at least one option for "${f.label}"`);
+      if (
+        ['dropdown', 'radio', 'checkbox'].includes(f.field_type) &&
+        (!f.options || f.options.length === 0)
+      ) {
+        toast.error(`Add at least one option for "${f.label}"`);
         return;
       }
     }
@@ -190,9 +199,9 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({ eventId, initialFields
       const res = await api.put(`/events/${eventId}/form-fields`, { fields: prepared });
       onSaved(res.data.data.formFields);
       setFields(res.data.data.formFields);
-      message.success('Registration form saved');
+      toast.success('Registration form saved');
     } catch (err) {
-      message.error(extractErrorMessage(err, 'Failed to save registration form'));
+      toast.error(extractErrorMessage(err, 'Failed to save registration form'));
     } finally {
       setSaving(false);
     }
@@ -208,34 +217,37 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({ eventId, initialFields
           </div>
         </div>
         <div className="flex gap-2">
-          <Button icon={<Plus size={14} />} onClick={addCustomField}>
-            Add Custom Field
+          <Button variant="outline" size="sm" onClick={addCustomField}>
+            <Plus size={14} />
+            <span>Add Custom Field</span>
           </Button>
-          <Button
-            type="primary"
-            icon={<Save size={14} />}
-            loading={saving}
-            onClick={handleSave}
-            className="bg-slate-900"
-          >
-            Save Form
+          <Button size="sm" disabled={saving} onClick={handleSave}>
+            <Save size={14} />
+            <span>{saving ? 'Saving...' : 'Save Form'}</span>
           </Button>
         </div>
       </div>
 
-      <Card size="small" title="Quick-Add Common Fields" className="border-slate-200 rounded-xl">
-        <div className="flex flex-wrap gap-2">
-          {FIELD_PRESETS.map((preset) => (
-            <Button
-              key={preset.field_key}
-              size="small"
-              icon={<Plus size={12} />}
-              onClick={() => addPreset(preset)}
-            >
-              {preset.label}
-            </Button>
-          ))}
-        </div>
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm">Quick-Add Common Fields</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="flex flex-wrap gap-2">
+            {FIELD_PRESETS.map((preset) => (
+              <Button
+                key={preset.field_key}
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => addPreset(preset)}
+              >
+                <Plus size={12} />
+                <span>{preset.label}</span>
+              </Button>
+            ))}
+          </div>
+        </CardContent>
       </Card>
 
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
@@ -254,7 +266,7 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({ eventId, initialFields
                   <div className="space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <Tag className="m-0">{index + 1}</Tag>
+                        <Badge>{index + 1}</Badge>
                         <span className="font-semibold text-slate-900 text-sm">
                           {field.label || 'Untitled Field'}
                         </span>
@@ -266,28 +278,38 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({ eventId, initialFields
                       <div className="flex items-center gap-2">
                         <span className="text-xs text-slate-600">Required</span>
                         <Switch
-                          size="small"
                           checked={field.is_required}
-                          onChange={(val) => updateField(index, { is_required: val })}
+                          onCheckedChange={(val) => updateField(index, { is_required: val })}
                         />
                         <Button
-                          size="small"
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          className="h-8 w-8"
                           disabled={index === 0}
-                          icon={<ArrowUp size={12} />}
                           onClick={() => moveField(index, -1)}
-                        />
+                        >
+                          <ArrowUp size={12} />
+                        </Button>
                         <Button
-                          size="small"
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          className="h-8 w-8"
                           disabled={index === fields.length - 1}
-                          icon={<ArrowDown size={12} />}
                           onClick={() => moveField(index, 1)}
-                        />
+                        >
+                          <ArrowDown size={12} />
+                        </Button>
                         <Button
-                          size="small"
-                          danger
-                          icon={<Trash2 size={12} />}
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          className="h-8 w-8 text-red-600"
                           onClick={() => setFields((prev) => prev.filter((_, i) => i !== index))}
-                        />
+                        >
+                          <Trash2 size={12} />
+                        </Button>
                       </div>
                     </div>
 
@@ -304,11 +326,22 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({ eventId, initialFields
                       <div>
                         <div className="text-xs text-slate-500 mb-1">Field Type</div>
                         <Select
-                          className="w-full"
                           value={field.field_type}
-                          onChange={(val) => updateField(index, { field_type: val })}
-                          options={FIELD_TYPES}
-                        />
+                          onValueChange={(val) =>
+                            updateField(index, { field_type: val as FormFieldType })
+                          }
+                        >
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {FIELD_TYPES.map((ft) => (
+                              <SelectItem key={ft.value} value={ft.value}>
+                                {ft.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                       </div>
 
                       <div>
@@ -341,25 +374,33 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({ eventId, initialFields
                     {isText && (
                       <div className="flex flex-wrap gap-3 items-center pt-1">
                         <span className="text-xs text-slate-500">Length rules (optional):</span>
-                        <InputNumber
-                          size="small"
+                        <Input
+                          type="number"
                           min={0}
+                          className="w-28 h-8 text-xs"
                           placeholder="Min length"
-                          value={field.validation_rules?.minLength ?? undefined}
-                          onChange={(val) =>
+                          value={field.validation_rules?.minLength ?? ''}
+                          onChange={(e) =>
                             updateField(index, {
-                              validation_rules: { ...field.validation_rules, minLength: val },
+                              validation_rules: {
+                                ...field.validation_rules,
+                                minLength: e.target.value ? Number(e.target.value) : null,
+                              },
                             })
                           }
                         />
-                        <InputNumber
-                          size="small"
+                        <Input
+                          type="number"
                           min={1}
+                          className="w-28 h-8 text-xs"
                           placeholder="Max length"
-                          value={field.validation_rules?.maxLength ?? undefined}
-                          onChange={(val) =>
+                          value={field.validation_rules?.maxLength ?? ''}
+                          onChange={(e) =>
                             updateField(index, {
-                              validation_rules: { ...field.validation_rules, maxLength: val },
+                              validation_rules: {
+                                ...field.validation_rules,
+                                maxLength: e.target.value ? Number(e.target.value) : null,
+                              },
                             })
                           }
                         />
@@ -369,23 +410,31 @@ export const FormBuilder: React.FC<FormBuilderProps> = ({ eventId, initialFields
                     {isNumber && (
                       <div className="flex flex-wrap gap-3 items-center pt-1">
                         <span className="text-xs text-slate-500">Number range (optional):</span>
-                        <InputNumber
-                          size="small"
+                        <Input
+                          type="number"
+                          className="w-28 h-8 text-xs"
                           placeholder="Min value"
-                          value={field.validation_rules?.min ?? undefined}
-                          onChange={(val) =>
+                          value={field.validation_rules?.min ?? ''}
+                          onChange={(e) =>
                             updateField(index, {
-                              validation_rules: { ...field.validation_rules, min: val },
+                              validation_rules: {
+                                ...field.validation_rules,
+                                min: e.target.value !== '' ? Number(e.target.value) : null,
+                              },
                             })
                           }
                         />
-                        <InputNumber
-                          size="small"
+                        <Input
+                          type="number"
+                          className="w-28 h-8 text-xs"
                           placeholder="Max value"
-                          value={field.validation_rules?.max ?? undefined}
-                          onChange={(val) =>
+                          value={field.validation_rules?.max ?? ''}
+                          onChange={(e) =>
                             updateField(index, {
-                              validation_rules: { ...field.validation_rules, max: val },
+                              validation_rules: {
+                                ...field.validation_rules,
+                                max: e.target.value !== '' ? Number(e.target.value) : null,
+                              },
                             })
                           }
                         />

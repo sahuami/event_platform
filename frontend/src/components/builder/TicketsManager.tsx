@@ -1,14 +1,25 @@
 import React, { useState } from 'react';
-import { Button, Card, DatePicker, Input, InputNumber, message, Tag } from 'antd';
 import { Plus, Save, Trash2 } from 'lucide-react';
-import dayjs from 'dayjs';
+import { toast } from 'sonner';
 import type { EventDetailResponse, EventRecord, TicketCategory } from '../../types';
 import { api, extractErrorMessage } from '../../utils/api';
+import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
+import { Button } from '../ui/button';
+import { Input } from '../ui/input';
+import { Badge } from '../ui/badge';
 
 interface TicketsManagerProps {
   event: EventRecord;
   initialTickets: TicketCategory[];
   onSaved: (detail: EventDetailResponse) => void;
+}
+
+function toDatetimeLocalValue(iso?: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 export const TicketsManager: React.FC<TicketsManagerProps> = ({
@@ -17,12 +28,8 @@ export const TicketsManager: React.FC<TicketsManagerProps> = ({
   onSaved,
 }) => {
   const [maxCapacity, setMaxCapacity] = useState<number>(event.max_capacity || 100);
-  const [regStart, setRegStart] = useState<dayjs.Dayjs | null>(
-    event.registration_start ? dayjs(event.registration_start) : null
-  );
-  const [regEnd, setRegEnd] = useState<dayjs.Dayjs | null>(
-    event.registration_end ? dayjs(event.registration_end) : null
-  );
+  const [regStart, setRegStart] = useState<string>(toDatetimeLocalValue(event.registration_start));
+  const [regEnd, setRegEnd] = useState<string>(toDatetimeLocalValue(event.registration_end));
   const [tickets, setTickets] = useState<TicketCategory[]>(
     initialTickets.length > 0
       ? initialTickets
@@ -43,21 +50,21 @@ export const TicketsManager: React.FC<TicketsManagerProps> = ({
 
   const handleSave = async () => {
     if (tickets.length === 0) {
-      message.error('Add at least one ticket category');
+      toast.error('Add at least one ticket category');
       return;
     }
     for (const t of tickets) {
       if (!t.name.trim()) {
-        message.error('Every ticket category needs a name');
+        toast.error('Every ticket category needs a name');
         return;
       }
       if (!t.quantity || t.quantity < 1) {
-        message.error(`Quantity for "${t.name}" must be at least 1`);
+        toast.error(`Quantity for "${t.name}" must be at least 1`);
         return;
       }
     }
-    if (regStart && regEnd && regEnd.isBefore(regStart)) {
-      message.error('Registration end date must be after start date');
+    if (regStart && regEnd && new Date(regEnd) <= new Date(regStart)) {
+      toast.error('Registration end date must be after start date');
       return;
     }
 
@@ -65,8 +72,8 @@ export const TicketsManager: React.FC<TicketsManagerProps> = ({
     try {
       const payload = {
         max_capacity: maxCapacity,
-        registration_start: regStart ? regStart.toISOString() : null,
-        registration_end: regEnd ? regEnd.toISOString() : null,
+        registration_start: regStart ? new Date(regStart).toISOString() : null,
+        registration_end: regEnd ? new Date(regEnd).toISOString() : null,
         tickets: tickets.map((t) => ({
           id: t.id,
           name: t.name.trim(),
@@ -77,9 +84,9 @@ export const TicketsManager: React.FC<TicketsManagerProps> = ({
       const res = await api.put(`/events/${event.id}/tickets`, payload);
       onSaved(res.data.data);
       setTickets(res.data.data.tickets);
-      message.success('Ticket categories and capacity updated');
+      toast.success('Ticket categories and capacity updated');
     } catch (err) {
-      message.error(extractErrorMessage(err, 'Failed to save tickets'));
+      toast.error(extractErrorMessage(err, 'Failed to save tickets'));
     } finally {
       setSaving(false);
     }
@@ -94,69 +101,59 @@ export const TicketsManager: React.FC<TicketsManagerProps> = ({
             All tickets are free. Registrations stop automatically once seats run out or end date passes.
           </div>
         </div>
-        <Button
-          type="primary"
-          icon={<Save size={14} />}
-          loading={saving}
-          onClick={handleSave}
-          className="bg-slate-900"
-        >
-          Save Tickets &amp; Window
+        <Button size="sm" disabled={saving} onClick={handleSave}>
+          <Save size={14} />
+          <span>{saving ? 'Saving...' : 'Save Tickets & Window'}</span>
         </Button>
       </div>
 
-      <Card title="Event Registration Limits & Dates" size="small" className="border-slate-200 rounded-xl">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm">Event Registration Limits &amp; Dates</CardTitle>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
-            <div className="text-xs font-medium text-slate-600 mb-1">
-              Maximum Event Capacity
-            </div>
-            <InputNumber
+            <div className="text-xs font-medium text-slate-600 mb-1">Maximum Event Capacity</div>
+            <Input
+              type="number"
               min={1}
               max={1000000}
               value={maxCapacity}
-              onChange={(v) => setMaxCapacity(v || 1)}
-              className="w-full"
+              onChange={(e) => setMaxCapacity(Number(e.target.value) || 1)}
             />
           </div>
           <div>
             <div className="text-xs font-medium text-slate-600 mb-1">
               Registration Starts (Optional)
             </div>
-            <DatePicker
-              showTime
-              className="w-full"
+            <Input
+              type="datetime-local"
               value={regStart}
-              onChange={setRegStart}
-              placeholder="Immediately on publish"
+              onChange={(e) => setRegStart(e.target.value)}
             />
           </div>
           <div>
             <div className="text-xs font-medium text-slate-600 mb-1">
               Registration Ends (Optional)
             </div>
-            <DatePicker
-              showTime
-              className="w-full"
+            <Input
+              type="datetime-local"
               value={regEnd}
-              onChange={setRegEnd}
-              placeholder="Until event starts"
+              onChange={(e) => setRegEnd(e.target.value)}
             />
           </div>
-        </div>
+        </CardContent>
       </Card>
 
-      <Card
-        title="Ticket Categories"
-        size="small"
-        className="border-slate-200 rounded-xl"
-        extra={
-          <Button size="small" icon={<Plus size={13} />} onClick={addTicket}>
-            Add Category
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between pb-2">
+          <CardTitle className="text-sm">Ticket Categories</CardTitle>
+          <Button type="button" size="sm" variant="outline" onClick={addTicket}>
+            <Plus size={13} />
+            <span>Add Category</span>
           </Button>
-        }
-      >
-        <div className="space-y-3">
+        </CardHeader>
+        <CardContent className="space-y-3">
           {tickets.map((ticket, index) => {
             const sold = ticket.sold_count || 0;
             return (
@@ -169,21 +166,24 @@ export const TicketsManager: React.FC<TicketsManagerProps> = ({
                     <span className="font-semibold text-sm text-slate-900">
                       {ticket.name || `Category #${index + 1}`}
                     </span>
-                    <Tag color="green">Free</Tag>
+                    <Badge variant="green">Free</Badge>
                     {ticket.id && (
-                      <Tag color="blue">
+                      <Badge variant="blue">
                         {sold} claimed · {Math.max(0, ticket.quantity - sold)} remaining
-                      </Tag>
+                      </Badge>
                     )}
                   </div>
                   <Button
-                    size="small"
-                    danger
+                    type="button"
+                    size="icon"
+                    variant="outline"
+                    className="h-8 w-8 text-red-600"
                     disabled={sold > 0 || tickets.length === 1}
-                    icon={<Trash2 size={13} />}
                     onClick={() => setTickets((prev) => prev.filter((_, i) => i !== index))}
                     title={sold > 0 ? 'Cannot remove a ticket with existing registrations' : 'Remove'}
-                  />
+                  >
+                    <Trash2 size={13} />
+                  </Button>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
@@ -205,19 +205,19 @@ export const TicketsManager: React.FC<TicketsManagerProps> = ({
                   </div>
                   <div className="md:col-span-3">
                     <div className="text-xs text-slate-500 mb-1">Seat Quantity</div>
-                    <InputNumber
+                    <Input
+                      type="number"
                       min={Math.max(1, sold)}
                       max={1000000}
                       value={ticket.quantity}
-                      onChange={(v) => updateTicket(index, { quantity: v || 1 })}
-                      className="w-full"
+                      onChange={(e) => updateTicket(index, { quantity: Number(e.target.value) || 1 })}
                     />
                   </div>
                 </div>
               </div>
             );
           })}
-        </div>
+        </CardContent>
       </Card>
     </div>
   );

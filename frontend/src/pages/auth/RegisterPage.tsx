@@ -1,41 +1,48 @@
 import React, { useState } from 'react';
-import { Alert, Button, Card, Form, Input, Typography, Upload } from 'antd';
-import { UploadOutlined } from '@ant-design/icons';
-import type { UploadFile } from 'antd/es/upload/interface';
+import { Upload } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { api, extractErrorMessage } from '../../utils/api';
-
-const { Title, Text } = Typography;
+import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
+import { Button } from '../../components/ui/button';
+import { Input } from '../../components/ui/input';
+import { Textarea } from '../../components/ui/textarea';
+import { Label } from '../../components/ui/label';
+import { Alert } from '../../components/ui/alert';
 
 export const RegisterPage: React.FC = () => {
   const { setOrgSession } = useAuth();
   const navigate = useNavigate();
+
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
+  const [description, setDescription] = useState('');
+  const [logoFile, setLogoFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [logoFileList, setLogoFileList] = useState<UploadFile[]>([]);
 
-  const onFinish = async (values: {
-    name: string;
-    email: string;
-    phone: string;
-    password: string;
-    description?: string;
-  }) => {
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (password.length < 6) {
+      setErrorMsg('Password must be at least 6 characters');
+      return;
+    }
+
     setLoading(true);
     setErrorMsg(null);
     try {
       const formData = new FormData();
-      formData.append('name', values.name);
-      formData.append('email', values.email);
-      formData.append('phone', values.phone);
-      formData.append('password', values.password);
-      if (values.description) {
-        formData.append('description', values.description);
+      formData.append('name', name.trim());
+      formData.append('email', email.trim());
+      formData.append('phone', phone.trim());
+      formData.append('password', password);
+      if (description.trim()) {
+        formData.append('description', description.trim());
       }
-      const rawFile = logoFileList[0]?.originFileObj;
-      if (rawFile) {
-        formData.append('logo', rawFile);
+      if (logoFile) {
+        formData.append('logo', logoFile);
       }
 
       const res = await api.post('/auth/register', formData, {
@@ -54,7 +61,7 @@ export const RegisterPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col justify-center items-center px-4 py-10">
       <div className="mb-6 text-center">
-        <Link to="/" className="inline-flex items-center gap-2 text-slate-900 no-underline">
+        <Link to="/" className="inline-flex items-center gap-2 text-slate-900">
           <div className="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center font-bold text-sm">
             ED
           </div>
@@ -62,101 +69,105 @@ export const RegisterPage: React.FC = () => {
         </Link>
       </div>
 
-      <Card className="w-full max-w-lg shadow-sm border-slate-200 rounded-xl">
-        <Title level={4} className="mb-1">
-          Register Your Organization
-        </Title>
-        <Text type="secondary" className="block mb-5">
-          Set up your workspace to create events and publish registration pages.
-        </Text>
+      <Card className="w-full max-w-lg">
+        <CardHeader>
+          <CardTitle className="text-xl">Register Your Organization</CardTitle>
+          <p className="text-sm text-slate-500">
+            Set up your workspace to create events and publish registration pages.
+          </p>
+        </CardHeader>
+        <CardContent>
+          {errorMsg && <Alert variant="error" description={errorMsg} className="mb-4" />}
 
-        {errorMsg && <Alert type="error" message={errorMsg} showIcon className="mb-4" />}
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="name">Organization Name</Label>
+              <Input
+                id="name"
+                required
+                minLength={2}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. Horizon Tech Society"
+              />
+            </div>
 
-        <Form layout="vertical" onFinish={onFinish}>
-          <Form.Item
-            label="Organization Name"
-            name="name"
-            rules={[
-              { required: true, message: 'Organization name is required' },
-              { min: 2, message: 'Name must be at least 2 characters' },
-            ]}
-          >
-            <Input size="large" placeholder="e.g. Horizon Tech Society" />
-          </Form.Item>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="email">Email Address</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="team@organization.org"
+                />
+              </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
-            <Form.Item
-              label="Email Address"
-              name="email"
-              rules={[
-                { required: true, message: 'Email is required' },
-                { type: 'email', message: 'Enter a valid email' },
-              ]}
-            >
-              <Input size="large" placeholder="team@organization.org" />
-            </Form.Item>
+              <div className="space-y-1.5">
+                <Label htmlFor="phone">Phone Number</Label>
+                <Input
+                  id="phone"
+                  required
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+91 98765 43210"
+                />
+              </div>
+            </div>
 
-            <Form.Item
-              label="Phone Number"
-              name="phone"
-              rules={[
-                { required: true, message: 'Phone number is required' },
-                { pattern: /^[0-9+\-\s()]{7,20}$/, message: 'Invalid phone format' },
-              ]}
-            >
-              <Input size="large" placeholder="+91 98765 43210" />
-            </Form.Item>
+            <div className="space-y-1.5">
+              <Label htmlFor="password">Password</Label>
+              <Input
+                id="password"
+                type="password"
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Create a password (min 6 characters)"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="logo">Organization Logo (optional)</Label>
+              <label className="flex items-center gap-2.5 border border-dashed border-slate-300 rounded-lg px-3 py-2.5 cursor-pointer hover:bg-slate-50 text-sm text-slate-600">
+                <Upload size={15} />
+                <span>{logoFile ? logoFile.name : 'Choose image file (PNG, JPG, WebP)'}</span>
+                <input
+                  id="logo"
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => setLogoFile(e.target.files?.[0] || null)}
+                />
+              </label>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="description">Description</Label>
+              <Textarea
+                id="description"
+                rows={3}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Tell attendees briefly about your organization..."
+              />
+            </div>
+
+            <Button type="submit" className="w-full" disabled={loading}>
+              {loading ? 'Creating account...' : 'Create Organization Account'}
+            </Button>
+          </form>
+
+          <div className="mt-5 pt-4 border-t border-slate-100 text-center text-sm text-slate-600">
+            Already registered?{' '}
+            <Link to="/login" className="font-medium text-blue-600 hover:underline">
+              Sign in
+            </Link>
           </div>
-
-          <Form.Item
-            label="Password"
-            name="password"
-            rules={[
-              { required: true, message: 'Password is required' },
-              { min: 6, message: 'Minimum 6 characters' },
-            ]}
-          >
-            <Input.Password size="large" placeholder="Create a password" />
-          </Form.Item>
-
-          <Form.Item label="Organization Logo (optional)">
-            <Upload
-              beforeUpload={() => false}
-              maxCount={1}
-              accept="image/*"
-              fileList={logoFileList}
-              onChange={({ fileList }) => setLogoFileList(fileList)}
-              listType="picture"
-            >
-              <Button icon={<UploadOutlined />}>Upload Logo</Button>
-            </Upload>
-          </Form.Item>
-
-          <Form.Item label="Description" name="description">
-            <Input.TextArea
-              rows={3}
-              placeholder="Tell attendees briefly about your organization..."
-            />
-          </Form.Item>
-
-          <Button
-            type="primary"
-            htmlType="submit"
-            size="large"
-            block
-            loading={loading}
-            className="bg-slate-900 mt-1"
-          >
-            Create Organization Account
-          </Button>
-        </Form>
-
-        <div className="mt-5 pt-4 border-t border-slate-100 text-center text-sm text-slate-600">
-          Already registered?{' '}
-          <Link to="/login" className="font-medium text-blue-600 hover:underline">
-            Sign in
-          </Link>
-        </div>
+        </CardContent>
       </Card>
     </div>
   );

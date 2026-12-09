@@ -1,6 +1,6 @@
 import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { ConfigProvider, Spin } from 'antd';
+import { Toaster } from 'sonner';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { DashboardLayout } from './layout/DashboardLayout';
 import { HomePage } from './pages/HomePage';
@@ -15,85 +15,66 @@ import { PublicEventPage } from './pages/public/PublicEventPage';
 import { AdminLoginPage } from './pages/admin/AdminLoginPage';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 
+const FullPageSpinner: React.FC = () => (
+  <div className="min-h-screen flex items-center justify-center bg-slate-50">
+    <div className="w-8 h-8 border-2 border-slate-900 border-t-transparent rounded-full animate-spin" />
+  </div>
+);
+
 const RequireOrgRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { organization, loadingOrg } = useAuth();
-  if (loadingOrg) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Spin size="large" />
-      </div>
-    );
-  }
-  if (!organization) {
-    return <Navigate to="/login" replace />;
-  }
+  if (loadingOrg) return <FullPageSpinner />;
+  if (!organization) return <Navigate to="/login" replace />;
   return <>{children}</>;
 };
 
 const RequireAdminRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { admin, loadingAdmin } = useAuth();
-  if (loadingAdmin) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Spin size="large" />
-      </div>
-    );
-  }
-  if (!admin) {
-    return <Navigate to="/admin/login" replace />;
-  }
+  if (loadingAdmin) return <FullPageSpinner />;
+  if (!admin) return <Navigate to="/admin/login" replace />;
   return <>{children}</>;
 };
 
 export function App() {
   return (
-    <ConfigProvider
-      theme={{
-        token: {
-          colorPrimary: '#0f172a',
-          borderRadius: 8,
-          fontFamily: '"Plus Jakarta Sans", Inter, system-ui, sans-serif',
-        },
-      }}
-    >
-      <AuthProvider>
-        <BrowserRouter>
-          <Routes>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<RegisterPage />} />
-            <Route path="/event/:slug" element={<PublicEventPage />} />
+    <AuthProvider>
+      <Toaster position="top-right" richColors closeButton />
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/event/:slug" element={<PublicEventPage />} />
 
-            <Route
-              path="/dashboard"
-              element={
-                <RequireOrgRoute>
-                  <DashboardLayout />
-                </RequireOrgRoute>
-              }
-            >
-              <Route index element={<DashboardPage />} />
-              <Route path="events" element={<EventsListPage />} />
-              <Route path="events/new" element={<CreateEventPage />} />
-              <Route path="events/:id" element={<EventWorkspacePage />} />
-              <Route path="profile" element={<OrgProfilePage />} />
-            </Route>
+          <Route
+            path="/dashboard"
+            element={
+              <RequireOrgRoute>
+                <DashboardLayout />
+              </RequireOrgRoute>
+            }
+          >
+            <Route index element={<DashboardPage />} />
+            <Route path="events" element={<EventsListPage />} />
+            <Route path="events/new" element={<CreateEventPage />} />
+            <Route path="events/:id" element={<EventWorkspacePage />} />
+            <Route path="profile" element={<OrgProfilePage />} />
+          </Route>
 
-            <Route path="/admin/login" element={<AdminLoginPage />} />
-            <Route
-              path="/admin"
-              element={
-                <RequireAdminRoute>
-                  <AdminDashboardPage />
-                </RequireAdminRoute>
-              }
-            />
+          <Route path="/admin/login" element={<AdminLoginPage />} />
+          <Route
+            path="/admin"
+            element={
+              <RequireAdminRoute>
+                <AdminDashboardPage />
+              </RequireAdminRoute>
+            }
+          />
 
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </BrowserRouter>
-      </AuthProvider>
-    </ConfigProvider>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
   );
 }
 

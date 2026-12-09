@@ -1,19 +1,18 @@
 import React, { useState } from 'react';
-import { Layout, Menu, Avatar, Button, Dropdown, Drawer } from 'antd';
 import {
-  LayoutDashboard,
   CalendarDays,
-  PlusCircle,
-  UserCog,
+  LayoutDashboard,
   LogOut,
   Menu as MenuIcon,
+  PlusCircle,
   ShieldCheck,
+  UserCog,
 } from 'lucide-react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { resolveAssetUrl } from '../utils/api';
-
-const { Header, Sider, Content } = Layout;
+import { Button } from '../components/ui/button';
+import { Sheet, SheetContent, SheetTitle } from '../components/ui/sheet';
 
 export const DashboardLayout: React.FC = () => {
   const { organization, logoutOrg } = useAuth();
@@ -21,34 +20,36 @@ export const DashboardLayout: React.FC = () => {
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const selectedKey = location.pathname.startsWith('/dashboard/events/new')
-    ? 'create'
-    : location.pathname.startsWith('/dashboard/events')
-      ? 'events'
-      : location.pathname.startsWith('/dashboard/profile')
-        ? 'profile'
-        : 'overview';
-
-  const menuItems = [
+  const navItems = [
     {
       key: 'overview',
-      icon: <LayoutDashboard size={16} />,
-      label: <Link to="/dashboard">Overview</Link>,
+      to: '/dashboard',
+      label: 'Overview',
+      icon: LayoutDashboard,
+      active: location.pathname === '/dashboard',
     },
     {
       key: 'events',
-      icon: <CalendarDays size={16} />,
-      label: <Link to="/dashboard/events">Events</Link>,
+      to: '/dashboard/events',
+      label: 'Events',
+      icon: CalendarDays,
+      active:
+        location.pathname.startsWith('/dashboard/events') &&
+        !location.pathname.startsWith('/dashboard/events/new'),
     },
     {
       key: 'create',
-      icon: <PlusCircle size={16} />,
-      label: <Link to="/dashboard/events/new">Create Event</Link>,
+      to: '/dashboard/events/new',
+      label: 'Create Event',
+      icon: PlusCircle,
+      active: location.pathname.startsWith('/dashboard/events/new'),
     },
     {
       key: 'profile',
-      icon: <UserCog size={16} />,
-      label: <Link to="/dashboard/profile">Organization Profile</Link>,
+      to: '/dashboard/profile',
+      label: 'Organization Profile',
+      icon: UserCog,
+      active: location.pathname.startsWith('/dashboard/profile'),
     },
   ];
 
@@ -57,9 +58,9 @@ export const DashboardLayout: React.FC = () => {
     navigate('/login');
   };
 
-  const sidebarContent = (
-    <div className="flex flex-col h-full bg-white border-r border-slate-200">
-      <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2.5">
+  const sidebarBody = (
+    <div className="flex flex-col h-full bg-white">
+      <div className="px-5 h-16 border-b border-slate-200 flex items-center gap-2.5">
         <div className="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center font-bold text-sm">
           ED
         </div>
@@ -69,108 +70,100 @@ export const DashboardLayout: React.FC = () => {
         </div>
       </div>
 
-      <Menu
-        mode="inline"
-        selectedKeys={[selectedKey]}
-        items={menuItems}
-        onClick={() => setMobileMenuOpen(false)}
-        className="border-r-0 flex-1 py-3 px-2"
-      />
+      <nav className="flex-1 p-3 space-y-1">
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.key}
+              to={item.to}
+              onClick={() => setMobileMenuOpen(false)}
+              className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                item.active
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <Icon size={16} />
+              <span>{item.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
 
-      <div className="p-4 border-t border-slate-100">
+      <div className="p-4 border-t border-slate-200 space-y-3">
         <Link
           to="/admin/login"
-          className="flex items-center gap-2 text-xs text-slate-500 hover:text-slate-800 mb-3"
+          className="flex items-center gap-2 text-xs text-slate-500 hover:text-slate-900"
         >
           <ShieldCheck size={14} />
           <span>Platform Admin Portal</span>
         </Link>
-        <Button
-          block
-          icon={<LogOut size={14} />}
-          onClick={handleLogout}
-          className="flex items-center justify-center gap-2"
-        >
-          Sign out
+        <Button variant="outline" className="w-full" onClick={handleLogout}>
+          <LogOut size={14} />
+          <span>Sign out</span>
         </Button>
       </div>
     </div>
   );
 
   return (
-    <Layout className="min-h-screen">
-      <Sider width={240} breakpoint="lg" collapsedWidth="0" trigger={null} className="hidden lg:block bg-white">
-        {sidebarContent}
-      </Sider>
+    <div className="min-h-screen flex bg-slate-50">
+      <aside className="hidden lg:block w-60 shrink-0 border-r border-slate-200 bg-white sticky top-0 h-screen">
+        {sidebarBody}
+      </aside>
 
-      <Drawer
-        placement="left"
-        open={mobileMenuOpen}
-        onClose={() => setMobileMenuOpen(false)}
-        width={250}
-        styles={{ body: { padding: 0 } }}
-        className="lg:hidden"
-      >
-        {sidebarContent}
-      </Drawer>
+      <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+        <SheetContent side="left" className="p-0 w-64">
+          <SheetTitle className="sr-only">Navigation Menu</SheetTitle>
+          {sidebarBody}
+        </SheetContent>
+      </Sheet>
 
-      <Layout>
-        <Header className="bg-white border-b border-slate-200 px-4 lg:px-6 h-16 flex items-center justify-between sticky top-0 z-20">
-          <div className="flex items-center gap-3">
+      <div className="flex-1 min-w-0 flex flex-col">
+        <header className="bg-white border-b border-slate-200 px-4 lg:px-6 h-16 flex items-center justify-between sticky top-0 z-20">
+          <div className="flex items-center gap-3 min-w-0">
             <Button
-              type="text"
-              icon={<MenuIcon size={18} />}
+              variant="ghost"
+              size="icon"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden flex items-center justify-center"
-            />
-            <span className="font-semibold text-slate-800 text-sm sm:text-base truncate max-w-[200px] sm:max-w-none">
+              className="lg:hidden"
+              aria-label="Open navigation"
+            >
+              <MenuIcon size={18} />
+            </Button>
+            <span className="font-semibold text-slate-800 text-sm sm:text-base truncate">
               {organization?.name || 'Workspace'}
             </span>
           </div>
 
           <div className="flex items-center gap-3">
-            <Button
-              type="primary"
-              onClick={() => navigate('/dashboard/events/new')}
-              className="bg-slate-900 hover:bg-slate-800"
-            >
+            <Button size="sm" onClick={() => navigate('/dashboard/events/new')}>
               + New Event
             </Button>
 
-            <Dropdown
-              menu={{
-                items: [
-                  {
-                    key: 'profile',
-                    label: 'Organization Settings',
-                    onClick: () => navigate('/dashboard/profile'),
-                  },
-                  {
-                    key: 'logout',
-                    label: 'Sign out',
-                    danger: true,
-                    onClick: handleLogout,
-                  },
-                ],
-              }}
-              trigger={['click']}
+            <Link
+              to="/dashboard/profile"
+              title="Organization Profile"
+              className="w-9 h-9 rounded-full bg-slate-900 text-white flex items-center justify-center text-sm font-semibold overflow-hidden border border-slate-200"
             >
-              <div className="flex items-center gap-2 cursor-pointer pl-1">
-                <Avatar
-                  src={resolveAssetUrl(organization?.logo_url) || undefined}
-                  className="bg-slate-800 text-white"
-                >
-                  {organization?.name?.charAt(0)?.toUpperCase() || 'O'}
-                </Avatar>
-              </div>
-            </Dropdown>
+              {organization?.logo_url ? (
+                <img
+                  src={resolveAssetUrl(organization.logo_url)}
+                  alt={organization.name}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                organization?.name?.charAt(0)?.toUpperCase() || 'O'
+              )}
+            </Link>
           </div>
-        </Header>
+        </header>
 
-        <Content className="p-4 sm:p-6 max-w-7xl w-full mx-auto">
+        <main className="p-4 sm:p-6 max-w-7xl w-full mx-auto flex-1">
           <Outlet />
-        </Content>
-      </Layout>
-    </Layout>
+        </main>
+      </div>
+    </div>
   );
 };

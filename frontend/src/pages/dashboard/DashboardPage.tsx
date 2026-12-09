@@ -1,25 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Alert,
-  Button,
-  Card,
-  Col,
-  Empty,
-  Row,
-  Skeleton,
-  Statistic,
-  Table,
-  Tabs,
-  Tag,
-  Typography,
-} from 'antd';
 import { CalendarDays, ExternalLink, Plus, TicketCheck, Users } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, extractErrorMessage } from '../../utils/api';
 import { formatDateTime, formatEventDate, formatTime12h, STATUS_BADGE_MAP } from '../../utils/formatters';
 import type { EventStatus } from '../../types';
-
-const { Title, Text } = Typography;
+import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
+import { Button } from '../../components/ui/button';
+import { Badge } from '../../components/ui/badge';
+import { Alert } from '../../components/ui/alert';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 
 interface OverviewEvent {
   id: number;
@@ -74,235 +63,238 @@ export const DashboardPage: React.FC = () => {
   if (loading) {
     return (
       <Card>
-        <Skeleton active paragraph={{ rows: 6 }} />
+        <CardContent className="p-6 space-y-3">
+          <div className="h-6 w-48 bg-slate-200 rounded animate-pulse" />
+          <div className="h-24 w-full bg-slate-100 rounded animate-pulse" />
+          <div className="h-40 w-full bg-slate-100 rounded animate-pulse" />
+        </CardContent>
       </Card>
     );
   }
 
   if (error) {
-    return <Alert type="error" message={error} showIcon />;
+    return <Alert variant="error" description={error} />;
   }
 
-  const eventColumns = [
-    {
-      title: 'Event',
-      key: 'title',
-      render: (_: unknown, record: OverviewEvent) => (
-        <div>
-          <Link
-            to={`/dashboard/events/${record.id}`}
-            className="font-semibold text-slate-900 hover:text-blue-600"
-          >
-            {record.title}
-          </Link>
-          <div className="text-xs text-slate-500 mt-0.5">
-            {record.category} · {record.event_mode === 'online' ? 'Online' : record.venue_name || 'In-person'}
-          </div>
-        </div>
-      ),
-    },
-    {
-      title: 'Date & Time',
-      key: 'date',
-      render: (_: unknown, record: OverviewEvent) => (
-        <div className="text-sm">
-          <div>{formatEventDate(record.event_date)}</div>
-          <div className="text-xs text-slate-500">{formatTime12h(record.start_time)}</div>
-        </div>
-      ),
-    },
-    {
-      title: 'Registrations',
-      key: 'regs',
-      render: (_: unknown, record: OverviewEvent) => (
-        <span className="font-medium text-slate-800">
-          {record.total_registrations} / {record.max_capacity}
-        </span>
-      ),
-    },
-    {
-      title: 'Status',
-      key: 'status',
-      render: (_: unknown, record: OverviewEvent) => {
-        const badge = STATUS_BADGE_MAP[record.status] || { label: record.status, color: 'default' };
-        return <Tag color={badge.color}>{badge.label}</Tag>;
-      },
-    },
-    {
-      title: 'Actions',
-      key: 'actions',
-      render: (_: unknown, record: OverviewEvent) => (
-        <div className="flex items-center gap-2">
-          <Button size="small" onClick={() => navigate(`/dashboard/events/${record.id}`)}>
-            Manage
+  const renderEventsTable = (rows: OverviewEvent[], emptyText: string) => {
+    if (rows.length === 0) {
+      return (
+        <div className="text-center py-10 text-slate-500 text-sm space-y-3">
+          <div>{emptyText}</div>
+          <Button size="sm" onClick={() => navigate('/dashboard/events/new')}>
+            Create your first event
           </Button>
-          {record.status === 'published' && (
-            <Link to={`/event/${record.slug}`} target="_blank">
-              <Button size="small" icon={<ExternalLink size={12} />} />
-            </Link>
-          )}
         </div>
-      ),
-    },
-  ];
+      );
+    }
 
-  const recentRegColumns = [
-    {
-      title: 'Reg ID',
-      dataIndex: 'registration_code',
-      key: 'code',
-      render: (val: string) => <code className="text-xs font-medium">{val}</code>,
-    },
-    {
-      title: 'Participant',
-      key: 'participant',
-      render: (_: unknown, r: RecentRegistration) => (
-        <div>
-          <div className="font-medium text-slate-800">{r.participant_name}</div>
-          <div className="text-xs text-slate-500">{r.participant_email}</div>
-        </div>
-      ),
-    },
-    {
-      title: 'Event',
-      key: 'event',
-      render: (_: unknown, r: RecentRegistration) => (
-        <Link to={`/dashboard/events/${r.event_id}`} className="text-sm text-blue-600 hover:underline">
-          {r.event_title}
-        </Link>
-      ),
-    },
-    {
-      title: 'Ticket',
-      dataIndex: 'ticket_name',
-      key: 'ticket',
-      render: (val: string) => <Tag>{val}</Tag>,
-    },
-    {
-      title: 'Registered',
-      dataIndex: 'created_at',
-      key: 'created_at',
-      render: (val: string) => <span className="text-xs text-slate-500">{formatDateTime(val)}</span>,
-    },
-  ];
+    return (
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm text-left">
+          <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+            <tr>
+              <th className="py-3 pr-4">Event</th>
+              <th className="py-3 pr-4">Date &amp; Time</th>
+              <th className="py-3 pr-4">Registrations</th>
+              <th className="py-3 pr-4">Status</th>
+              <th className="py-3 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {rows.map((ev) => {
+              const badge = STATUS_BADGE_MAP[ev.status] || {
+                label: ev.status,
+                variant: 'default' as const,
+              };
+              return (
+                <tr key={ev.id} className="hover:bg-slate-50/70">
+                  <td className="py-3 pr-4">
+                    <Link
+                      to={`/dashboard/events/${ev.id}`}
+                      className="font-semibold text-slate-900 hover:text-blue-600"
+                    >
+                      {ev.title}
+                    </Link>
+                    <div className="text-xs text-slate-500 mt-0.5">
+                      {ev.category} ·{' '}
+                      {ev.event_mode === 'online' ? 'Online' : ev.venue_name || 'In-person'}
+                    </div>
+                  </td>
+                  <td className="py-3 pr-4 whitespace-nowrap">
+                    <div>{formatEventDate(ev.event_date)}</div>
+                    <div className="text-xs text-slate-500">{formatTime12h(ev.start_time)}</div>
+                  </td>
+                  <td className="py-3 pr-4 font-medium">
+                    {ev.total_registrations} / {ev.max_capacity}
+                  </td>
+                  <td className="py-3 pr-4">
+                    <Badge variant={badge.variant}>{badge.label}</Badge>
+                  </td>
+                  <td className="py-3 text-right whitespace-nowrap">
+                    <div className="inline-flex items-center gap-1.5">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => navigate(`/dashboard/events/${ev.id}`)}
+                      >
+                        Manage
+                      </Button>
+                      {ev.status === 'published' && (
+                        <Link to={`/event/${ev.slug}`} target="_blank">
+                          <Button variant="outline" size="icon" className="h-8 w-8">
+                            <ExternalLink size={13} />
+                          </Button>
+                        </Link>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    );
+  };
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <Title level={3} className="!mb-1">
-            Dashboard Overview
-          </Title>
-          <Text type="secondary">Track upcoming events, active pages, and recent registrations.</Text>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Dashboard Overview</h1>
+          <p className="text-sm text-slate-500 mt-0.5">
+            Track upcoming events, active pages, and recent registrations.
+          </p>
         </div>
-        <Button
-          type="primary"
-          size="large"
-          icon={<Plus size={16} />}
-          onClick={() => navigate('/dashboard/events/new')}
-          className="bg-slate-900 flex items-center gap-1.5"
-        >
-          Create New Event
+        <Button onClick={() => navigate('/dashboard/events/new')}>
+          <Plus size={16} />
+          <span>Create New Event</span>
         </Button>
       </div>
 
-      <Row gutter={[16, 16]}>
-        <Col xs={24} sm={8}>
-          <Card className="border-slate-200 rounded-xl">
-            <Statistic
-              title="Total Events Created"
-              value={data?.stats.totalEvents || 0}
-              prefix={<CalendarDays size={18} className="text-blue-600 mr-1 inline" />}
-            />
-          </Card>
-        </Col>
-        <Col xs={24} sm={8}>
-          <Card className="border-slate-200 rounded-xl">
-            <Statistic
-              title="Active Published Events"
-              value={data?.stats.activeEvents || 0}
-              prefix={<TicketCheck size={18} className="text-emerald-600 mr-1 inline" />}
-            />
-          </Card>
-        </Col>
-        <Col xs={24} sm={8}>
-          <Card className="border-slate-200 rounded-xl">
-            <Statistic
-              title="Total Registrations"
-              value={data?.stats.totalRegistrations || 0}
-              prefix={<Users size={18} className="text-indigo-600 mr-1 inline" />}
-            />
-          </Card>
-        </Col>
-      </Row>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <Card>
+          <CardContent className="p-5 flex items-center justify-between">
+            <div>
+              <div className="text-xs font-medium text-slate-500">Total Events Created</div>
+              <div className="text-2xl font-bold text-slate-900 mt-1">
+                {data?.stats.totalEvents || 0}
+              </div>
+            </div>
+            <div className="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+              <CalendarDays size={20} />
+            </div>
+          </CardContent>
+        </Card>
 
-      <Card className="border-slate-200 rounded-xl">
-        <Tabs
-          defaultActiveKey="upcoming"
-          items={[
-            {
-              key: 'upcoming',
-              label: `Upcoming Events (${data?.upcomingEvents.length || 0})`,
-              children:
-                data && data.upcomingEvents.length > 0 ? (
-                  <Table
-                    rowKey="id"
-                    dataSource={data.upcomingEvents}
-                    columns={eventColumns}
-                    pagination={{ pageSize: 5 }}
-                    scroll={{ x: 640 }}
-                  />
-                ) : (
-                  <Empty
-                    description="No upcoming events yet"
-                    image={Empty.PRESENTED_IMAGE_SIMPLE}
-                  >
-                    <Button type="primary" onClick={() => navigate('/dashboard/events/new')}>
-                      Create your first event
-                    </Button>
-                  </Empty>
-                ),
-            },
-            {
-              key: 'past',
-              label: `Past Events (${data?.pastEvents.length || 0})`,
-              children:
-                data && data.pastEvents.length > 0 ? (
-                  <Table
-                    rowKey="id"
-                    dataSource={data.pastEvents}
-                    columns={eventColumns}
-                    pagination={{ pageSize: 5 }}
-                    scroll={{ x: 640 }}
-                  />
-                ) : (
-                  <Empty description="No past events" image={Empty.PRESENTED_IMAGE_SIMPLE} />
-                ),
-            },
-          ]}
-        />
+        <Card>
+          <CardContent className="p-5 flex items-center justify-between">
+            <div>
+              <div className="text-xs font-medium text-slate-500">Active Published Events</div>
+              <div className="text-2xl font-bold text-slate-900 mt-1">
+                {data?.stats.activeEvents || 0}
+              </div>
+            </div>
+            <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <TicketCheck size={20} />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-5 flex items-center justify-between">
+            <div>
+              <div className="text-xs font-medium text-slate-500">Total Registrations</div>
+              <div className="text-2xl font-bold text-slate-900 mt-1">
+                {data?.stats.totalRegistrations || 0}
+              </div>
+            </div>
+            <div className="w-10 h-10 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+              <Users size={20} />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardContent className="p-5">
+          <Tabs defaultValue="upcoming">
+            <TabsList>
+              <TabsTrigger value="upcoming">
+                Upcoming Events ({data?.upcomingEvents.length || 0})
+              </TabsTrigger>
+              <TabsTrigger value="past">
+                Past Events ({data?.pastEvents.length || 0})
+              </TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="upcoming">
+              {renderEventsTable(data?.upcomingEvents || [], 'No upcoming events yet')}
+            </TabsContent>
+            <TabsContent value="past">
+              {renderEventsTable(data?.pastEvents || [], 'No past events')}
+            </TabsContent>
+          </Tabs>
+        </CardContent>
       </Card>
 
-      <Card
-        title="Recent Registrations"
-        className="border-slate-200 rounded-xl"
-        extra={
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <CardTitle>Recent Registrations</CardTitle>
           <Link to="/dashboard/events" className="text-sm text-blue-600 hover:underline">
             View all events
           </Link>
-        }
-      >
-        {data && data.recentRegistrations.length > 0 ? (
-          <Table
-            rowKey="id"
-            dataSource={data.recentRegistrations}
-            columns={recentRegColumns}
-            pagination={false}
-            scroll={{ x: 680 }}
-          />
-        ) : (
-          <Empty description="No participant registrations yet" image={Empty.PRESENTED_IMAGE_SIMPLE} />
-        )}
+        </CardHeader>
+        <CardContent>
+          {data && data.recentRegistrations.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-left">
+                <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                  <tr>
+                    <th className="py-3 pr-4">Reg ID</th>
+                    <th className="py-3 pr-4">Participant</th>
+                    <th className="py-3 pr-4">Event</th>
+                    <th className="py-3 pr-4">Ticket</th>
+                    <th className="py-3">Registered</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {data.recentRegistrations.map((r) => (
+                    <tr key={r.id}>
+                      <td className="py-3 pr-4">
+                        <code className="text-xs font-semibold text-blue-700">
+                          {r.registration_code}
+                        </code>
+                      </td>
+                      <td className="py-3 pr-4">
+                        <div className="font-medium text-slate-900">{r.participant_name}</div>
+                        <div className="text-xs text-slate-500">{r.participant_email}</div>
+                      </td>
+                      <td className="py-3 pr-4">
+                        <Link
+                          to={`/dashboard/events/${r.event_id}`}
+                          className="text-blue-600 hover:underline"
+                        >
+                          {r.event_title}
+                        </Link>
+                      </td>
+                      <td className="py-3 pr-4">
+                        <Badge>{r.ticket_name}</Badge>
+                      </td>
+                      <td className="py-3 text-xs text-slate-500 whitespace-nowrap">
+                        {formatDateTime(r.created_at)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="text-center py-8 text-sm text-slate-500">
+              No participant registrations yet
+            </div>
+          )}
+        </CardContent>
       </Card>
     </div>
   );

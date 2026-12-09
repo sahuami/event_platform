@@ -1,16 +1,22 @@
 import React, { useState } from 'react';
-import { Avatar, Button, Card, Form, Input, message, Typography, Upload } from 'antd';
-import { UploadOutlined } from '@ant-design/icons';
+import { Upload } from 'lucide-react';
+import { toast } from 'sonner';
 import { useAuth } from '../../context/AuthContext';
 import { api, extractErrorMessage, resolveAssetUrl } from '../../utils/api';
-
-const { Title, Text } = Typography;
+import { Card, CardContent } from '../../components/ui/card';
+import { Button } from '../../components/ui/button';
+import { Input } from '../../components/ui/input';
+import { Textarea } from '../../components/ui/textarea';
+import { Label } from '../../components/ui/label';
 
 export const OrgProfilePage: React.FC = () => {
   const { organization, updateOrgData } = useAuth();
+  const [name, setName] = useState(organization?.name || '');
+  const [phone, setPhone] = useState(organization?.phone || '');
+  const [description, setDescription] = useState(organization?.description || '');
+  const [logoUrl, setLogoUrl] = useState<string>(organization?.logo_url || '');
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [logoUrl, setLogoUrl] = useState<string>(organization?.logo_url || '');
 
   const handleUploadLogo = async (file: File) => {
     setUploading(true);
@@ -21,25 +27,28 @@ export const OrgProfilePage: React.FC = () => {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
       setLogoUrl(res.data.data.url);
-      message.success('Logo uploaded');
+      toast.success('Logo uploaded');
     } catch (err) {
-      message.error(extractErrorMessage(err, 'Upload failed'));
+      toast.error(extractErrorMessage(err, 'Upload failed'));
     } finally {
       setUploading(false);
     }
   };
 
-  const onFinish = async (values: { name: string; phone: string; description?: string }) => {
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
     setSaving(true);
     try {
       const res = await api.put('/auth/profile', {
-        ...values,
+        name,
+        phone,
+        description,
         logo_url: logoUrl || null,
       });
       updateOrgData(res.data.data.organization);
-      message.success('Organization profile updated');
+      toast.success('Organization profile updated');
     } catch (err) {
-      message.error(extractErrorMessage(err, 'Failed to update profile'));
+      toast.error(extractErrorMessage(err, 'Failed to update profile'));
     } finally {
       setSaving(false);
     }
@@ -48,78 +57,85 @@ export const OrgProfilePage: React.FC = () => {
   return (
     <div className="max-w-2xl space-y-5">
       <div>
-        <Title level={3} className="!mb-1">
-          Organization Profile
-        </Title>
-        <Text type="secondary">Manage your public organizer name, logo, and contact details.</Text>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Organization Profile</h1>
+        <p className="text-sm text-slate-500 mt-0.5">
+          Manage your public organizer name, logo, and contact details.
+        </p>
       </div>
 
-      <Card className="border-slate-200 rounded-xl">
-        <div className="flex items-center gap-4 mb-6 pb-5 border-b border-slate-100">
-          <Avatar
-            size={64}
-            src={resolveAssetUrl(logoUrl) || undefined}
-            className="bg-slate-900 text-white text-xl"
-          >
-            {organization?.name?.charAt(0)?.toUpperCase() || 'O'}
-          </Avatar>
-          <div>
-            <Upload
-              showUploadList={false}
-              accept="image/*"
-              beforeUpload={(file) => {
-                handleUploadLogo(file);
-                return false;
-              }}
-            >
-              <Button icon={<UploadOutlined />} loading={uploading}>
-                Change Logo
-              </Button>
-            </Upload>
-            <div className="text-xs text-slate-500 mt-1.5">PNG, JPG, or WebP up to 5MB.</div>
+      <Card>
+        <CardContent className="p-6">
+          <div className="flex items-center gap-4 mb-6 pb-5 border-b border-slate-100">
+            <div className="w-16 h-16 rounded-full bg-slate-900 text-white flex items-center justify-center text-xl font-bold overflow-hidden border border-slate-200 shrink-0">
+              {logoUrl ? (
+                <img
+                  src={resolveAssetUrl(logoUrl)}
+                  alt={name}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                organization?.name?.charAt(0)?.toUpperCase() || 'O'
+              )}
+            </div>
+            <div>
+              <label className="inline-flex items-center gap-2 border border-slate-200 bg-white hover:bg-slate-50 rounded-lg px-3 py-2 text-sm font-medium cursor-pointer">
+                <Upload size={14} />
+                <span>{uploading ? 'Uploading...' : 'Change Logo'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) handleUploadLogo(file);
+                  }}
+                />
+              </label>
+              <div className="text-xs text-slate-500 mt-1.5">PNG, JPG, or WebP up to 5MB.</div>
+            </div>
           </div>
-        </div>
 
-        <Form
-          layout="vertical"
-          initialValues={{
-            name: organization?.name || '',
-            phone: organization?.phone || '',
-            description: organization?.description || '',
-          }}
-          onFinish={onFinish}
-        >
-          <Form.Item label="Email (read-only)">
-            <Input value={organization?.email} disabled />
-          </Form.Item>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label>Email (read-only)</Label>
+              <Input value={organization?.email || ''} disabled />
+            </div>
 
-          <Form.Item
-            label="Organization Name"
-            name="name"
-            rules={[{ required: true, message: 'Organization name is required' }]}
-          >
-            <Input />
-          </Form.Item>
+            <div className="space-y-1.5">
+              <Label htmlFor="org-name">Organization Name</Label>
+              <Input
+                id="org-name"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </div>
 
-          <Form.Item
-            label="Phone Number"
-            name="phone"
-            rules={[
-              { required: true, message: 'Phone number is required' },
-              { pattern: /^[0-9+\-\s()]{7,20}$/, message: 'Invalid phone format' },
-            ]}
-          >
-            <Input />
-          </Form.Item>
+            <div className="space-y-1.5">
+              <Label htmlFor="org-phone">Phone Number</Label>
+              <Input
+                id="org-phone"
+                required
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+              />
+            </div>
 
-          <Form.Item label="Description" name="description">
-            <Input.TextArea rows={4} />
-          </Form.Item>
+            <div className="space-y-1.5">
+              <Label htmlFor="org-desc">Description</Label>
+              <Textarea
+                id="org-desc"
+                rows={4}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+              />
+            </div>
 
-          <Button type="primary" htmlType="submit" loading={saving} className="bg-slate-900">
-            Save Profile
-          </Button>
-        </Form>
+            <Button type="submit" disabled={saving}>
+              {saving ? 'Saving...' : 'Save Profile'}
+            </Button>
+          </form>
+        </CardContent>
       </Card>
     </div>
   );

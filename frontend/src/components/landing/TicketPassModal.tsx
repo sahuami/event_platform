@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Button, Modal } from 'antd';
 import { Download, Printer } from 'lucide-react';
 import QRCode from 'qrcode';
 import { formatEventDate, formatTime12h } from '../../utils/formatters';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
+import { Button } from '../ui/button';
 
 interface TicketPassData {
   registrationCode: string;
@@ -71,7 +72,11 @@ export const TicketPassModal: React.FC<TicketPassModalProps> = ({ open, onClose,
     ctx.font = '15px sans-serif';
     ctx.fillText(ticketData.participantEmail, 40, 166);
     ctx.fillText(`Ticket: ${ticketData.ticketName} (Free Pass)`, 40, 206);
-    ctx.fillText(`Date: ${formatEventDate(ticketData.eventDate)} • ${formatTime12h(ticketData.startTime)}`, 40, 234);
+    ctx.fillText(
+      `Date: ${formatEventDate(ticketData.eventDate)} • ${formatTime12h(ticketData.startTime)}`,
+      40,
+      234
+    );
     ctx.fillText(`Venue: ${ticketData.venueText.slice(0, 45)}`, 40, 262);
 
     ctx.fillStyle = '#1d4ed8';
@@ -92,67 +97,70 @@ export const TicketPassModal: React.FC<TicketPassModalProps> = ({ open, onClose,
   };
 
   return (
-    <Modal open={open} onCancel={onClose} footer={null} width={580} title="Event Entry Pass">
-      <div className="border border-slate-200 rounded-xl overflow-hidden bg-white mt-3">
-        <div className="bg-slate-900 text-white px-5 py-4">
-          <div className="text-[11px] uppercase tracking-wider text-slate-300">
-            {ticketData.organizationName}
-          </div>
-          <div className="text-lg font-bold mt-0.5">{ticketData.eventTitle}</div>
-        </div>
+    <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
+      <DialogContent className="max-w-xl">
+        <DialogHeader>
+          <DialogTitle>Event Entry Pass</DialogTitle>
+        </DialogHeader>
 
-        <div className="p-5 flex flex-col sm:flex-row justify-between gap-5 items-center">
-          <div className="space-y-2 text-sm flex-1 w-full">
-            <div>
-              <span className="text-xs text-slate-500 block">Attendee</span>
-              <span className="font-semibold text-slate-900 text-base">
-                {ticketData.participantName}
-              </span>
-              <div className="text-xs text-slate-500">{ticketData.participantEmail}</div>
+        <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
+          <div className="bg-slate-900 text-white px-5 py-4">
+            <div className="text-[11px] uppercase tracking-wider text-slate-300">
+              {ticketData.organizationName}
             </div>
-
-            <div className="grid grid-cols-2 gap-3 pt-2">
-              <div>
-                <span className="text-xs text-slate-500 block">Ticket Category</span>
-                <span className="font-medium text-slate-800">{ticketData.ticketName}</span>
-              </div>
-              <div>
-                <span className="text-xs text-slate-500 block">Registration ID</span>
-                <code className="font-semibold text-blue-700">{ticketData.registrationCode}</code>
-              </div>
-            </div>
-
-            <div className="pt-1">
-              <span className="text-xs text-slate-500 block">Date &amp; Venue</span>
-              <div className="text-slate-800">
-                {formatEventDate(ticketData.eventDate)} · {formatTime12h(ticketData.startTime)}
-              </div>
-              <div className="text-xs text-slate-600">{ticketData.venueText}</div>
-            </div>
+            <div className="text-lg font-bold mt-0.5">{ticketData.eventTitle}</div>
           </div>
 
-          {qrDataUrl && (
-            <div className="flex flex-col items-center p-2 border border-slate-200 rounded-lg bg-slate-50">
-              <img src={qrDataUrl} alt="Ticket QR" className="w-36 h-36" />
-              <span className="text-[11px] text-slate-500 mt-1">Scan at check-in</span>
-            </div>
-          )}
-        </div>
-      </div>
+          <div className="p-5 flex flex-col sm:flex-row justify-between gap-5 items-center">
+            <div className="space-y-2 text-sm flex-1 w-full">
+              <div>
+                <span className="text-xs text-slate-500 block">Attendee</span>
+                <span className="font-semibold text-slate-900 text-base">
+                  {ticketData.participantName}
+                </span>
+                <div className="text-xs text-slate-500">{ticketData.participantEmail}</div>
+              </div>
 
-      <div className="flex justify-end gap-2 mt-4">
-        <Button icon={<Printer size={14} />} onClick={() => window.print()}>
-          Print
-        </Button>
-        <Button
-          type="primary"
-          icon={<Download size={14} />}
-          onClick={handleDownloadTicketPng}
-          className="bg-slate-900"
-        >
-          Download Ticket PNG
-        </Button>
-      </div>
-    </Modal>
+              <div className="grid grid-cols-2 gap-3 pt-2">
+                <div>
+                  <span className="text-xs text-slate-500 block">Ticket Category</span>
+                  <span className="font-medium text-slate-800">{ticketData.ticketName}</span>
+                </div>
+                <div>
+                  <span className="text-xs text-slate-500 block">Registration ID</span>
+                  <code className="font-semibold text-blue-700">{ticketData.registrationCode}</code>
+                </div>
+              </div>
+
+              <div className="pt-1">
+                <span className="text-xs text-slate-500 block">Date &amp; Venue</span>
+                <div className="text-slate-800">
+                  {formatEventDate(ticketData.eventDate)} · {formatTime12h(ticketData.startTime)}
+                </div>
+                <div className="text-xs text-slate-600">{ticketData.venueText}</div>
+              </div>
+            </div>
+
+            {qrDataUrl && (
+              <div className="flex flex-col items-center p-2 border border-slate-200 rounded-lg bg-slate-50">
+                <img src={qrDataUrl} alt="Ticket QR" className="w-36 h-36" />
+                <span className="text-[11px] text-slate-500 mt-1">Scan at check-in</span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-2 mt-4">
+          <Button variant="outline" onClick={() => window.print()}>
+            <Printer size={14} />
+            <span>Print</span>
+          </Button>
+          <Button onClick={handleDownloadTicketPng}>
+            <Download size={14} />
+            <span>Download Ticket PNG</span>
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 };

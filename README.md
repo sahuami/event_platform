@@ -8,7 +8,7 @@ Full-stack multi-tenant event management and registration platform built for org
 
 | Layer | Choice | Why |
 | --- | --- | --- |
-| **Frontend** | React 18, TypeScript, Vite, Ant Design, Tailwind CSS | Component-driven UI with strict TypeScript contracts, Ant Design for structured dashboard/builder forms & tables, and Tailwind CSS for responsive public landing page layouts. |
+| **Frontend** | React 18, TypeScript, Vite, shadcn/ui (Radix UI), Tailwind CSS, Sonner | Lightweight, customizable UI primitives with strict TypeScript contracts, accessible Radix dialogs/tabs/selects, and responsive Tailwind layouts without heavy component-library bloat. |
 | **Builder & Charts** | `@dnd-kit/core`, `@dnd-kit/sortable`, `recharts`, `qrcode` | Smooth drag-and-drop reordering for landing sections and form fields (alongside keyboard-friendly up/down controls), registration trend charts, and downloadable QR entry passes. |
 | **Backend** | Node.js, Express, Joi, Multer, Nodemailer | Lightweight REST API with clear `routes → controllers → services` separation, schema validation with Joi, local image/document uploads via Multer, and transactional emails via Nodemailer. |
 | **Database** | MySQL 8 (`mysql2/promise`) | Relational integrity across organizations, events, ticket categories, and registrations, with row-level locking (`SELECT ... FOR UPDATE`) inside transactions to prevent overselling seats during concurrent registrations, plus native `JSON` columns for flexible landing page blocks and dynamic form responses. |

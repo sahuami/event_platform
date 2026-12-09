@@ -1,18 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Button,
-  Card,
-  Collapse,
-  Input,
-  Modal,
-  Select,
-  Switch,
-  Tag,
-  Upload,
-  message,
-} from 'antd';
-import { UploadOutlined } from '@ant-design/icons';
-import {
   DndContext,
   closestCenter,
   KeyboardSensor,
@@ -29,7 +16,20 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { ArrowDown, ArrowUp, Eye, GripVertical, Plus, Save, Trash2 } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronDown,
+  ChevronUp,
+  Eye,
+  GripVertical,
+  Plus,
+  Save,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import { toast } from 'sonner';
 import type {
   EventRecord,
   FormFieldConfig,
@@ -41,6 +41,20 @@ import type {
 } from '../../types';
 import { api, extractErrorMessage, resolveAssetUrl } from '../../utils/api';
 import { LandingPageRenderer } from '../landing/LandingPageRenderer';
+import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
+import { Button } from '../ui/button';
+import { Input } from '../ui/input';
+import { Textarea } from '../ui/textarea';
+import { Badge } from '../ui/badge';
+import { Switch } from '../ui/switch';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../ui/select';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
 
 interface LandingPageBuilderProps {
   event: EventRecord;
@@ -97,12 +111,10 @@ function buildEmptySectionData(type: LandingSectionType, event: EventRecord): Re
   }
 }
 
-interface SortableSectionWrapperProps {
-  id: string;
-  children: React.ReactNode;
-}
-
-const SortableSectionWrapper: React.FC<SortableSectionWrapperProps> = ({ id, children }) => {
+const SortableSectionWrapper: React.FC<{ id: string; children: React.ReactNode }> = ({
+  id,
+  children,
+}) => {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id });
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -111,17 +123,17 @@ const SortableSectionWrapper: React.FC<SortableSectionWrapperProps> = ({ id, chi
   return (
     <div ref={setNodeRef} style={style}>
       <div className="border border-slate-200 rounded-xl bg-white overflow-hidden">
-        <div className="flex items-center gap-2 px-3 py-2 bg-slate-50 border-b border-slate-200">
+        <div className="flex items-start gap-2 p-3 bg-slate-50/70">
           <button
             type="button"
             {...attributes}
             {...listeners}
-            className="cursor-grab text-slate-400 hover:text-slate-700 bg-transparent border-0 p-1"
+            className="cursor-grab text-slate-400 hover:text-slate-700 p-1 mt-1"
             title="Drag to reorder"
           >
             <GripVertical size={16} />
           </button>
-          <div className="flex-1">{children}</div>
+          <div className="flex-1 min-w-0">{children}</div>
         </div>
       </div>
     </div>
@@ -141,11 +153,16 @@ export const LandingPageBuilder: React.FC<LandingPageBuilderProps> = ({
   const [showSplitPreview, setShowSplitPreview] = useState(true);
   const [highlightDraft, setHighlightDraft] = useState('');
   const [addSectionType, setAddSectionType] = useState<LandingSectionType>('about');
+  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
 
   const sensors = useSensors(
     useSensor(PointerSensor),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
+
+  const toggleExpand = (id: string) => {
+    setExpandedSections((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   const updateTheme = (patch: Partial<LandingPageConfig['theme_config']>) => {
     setConfig((prev) => ({
@@ -211,6 +228,7 @@ export const LandingPageBuilder: React.FC<LandingPageBuilderProps> = ({
       data: buildEmptySectionData(addSectionType, event),
     };
     setConfig((prev) => ({ ...prev, sections: [...prev.sections, newSec] }));
+    setExpandedSections((prev) => ({ ...prev, [newSec.id]: true }));
   };
 
   const removeSection = (id: string) => {
@@ -225,9 +243,9 @@ export const LandingPageBuilder: React.FC<LandingPageBuilderProps> = ({
     try {
       const res = await api.put(`/events/${event.id}/landing-page`, config);
       onSaved(res.data.data.landingPage);
-      message.success('Landing page changes saved');
+      toast.success('Landing page changes saved');
     } catch (err) {
-      message.error(extractErrorMessage(err, 'Failed to save landing page'));
+      toast.error(extractErrorMessage(err, 'Failed to save landing page'));
     } finally {
       setSaving(false);
     }
@@ -239,33 +257,42 @@ export const LandingPageBuilder: React.FC<LandingPageBuilderProps> = ({
         return (
           <div className="space-y-3">
             <Input
-              addonBefore="Heading"
+              placeholder="Heading"
               value={sec.data.heading || ''}
               onChange={(e) => updateSectionData(sec.id, { heading: e.target.value })}
             />
-            <Input.TextArea
+            <Textarea
               rows={3}
               placeholder="Write about the event..."
               value={sec.data.body || ''}
               onChange={(e) => updateSectionData(sec.id, { body: e.target.value })}
             />
             <div className="flex items-center gap-3">
-              <Upload
-                showUploadList={false}
-                accept="image/*"
-                beforeUpload={(file) => {
-                  uploadAsset(file)
-                    .then((url) => updateSectionData(sec.id, { imageUrl: url }))
-                    .catch((err) => message.error(extractErrorMessage(err)));
-                  return false;
-                }}
-              >
-                <Button size="small" icon={<UploadOutlined />}>
-                  {sec.data.imageUrl ? 'Replace Section Image' : 'Upload Section Image'}
-                </Button>
-              </Upload>
+              <label className="inline-flex items-center gap-1.5 border border-slate-200 bg-white hover:bg-slate-50 rounded-md px-2.5 py-1.5 text-xs font-medium cursor-pointer">
+                <Upload size={13} />
+                <span>{sec.data.imageUrl ? 'Replace Section Image' : 'Upload Section Image'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      uploadAsset(file)
+                        .then((url) => updateSectionData(sec.id, { imageUrl: url }))
+                        .catch((err) => toast.error(extractErrorMessage(err)));
+                    }
+                  }}
+                />
+              </label>
               {sec.data.imageUrl && (
-                <Button size="small" danger onClick={() => updateSectionData(sec.id, { imageUrl: '' })}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="text-red-600"
+                  onClick={() => updateSectionData(sec.id, { imageUrl: '' })}
+                >
                   Remove
                 </Button>
               )}
@@ -278,12 +305,12 @@ export const LandingPageBuilder: React.FC<LandingPageBuilderProps> = ({
         return (
           <div className="space-y-3">
             {items.map((item, idx) => (
-              <div key={idx} className="p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-2">
+              <div key={idx} className="p-3 bg-white rounded-lg border border-slate-200 space-y-2">
                 <div className="flex gap-2">
                   <Input
-                    placeholder="Time (e.g. 10:00)"
+                    placeholder="10:00"
                     value={item.time}
-                    className="w-28"
+                    className="w-24"
                     onChange={(e) => {
                       const next = [...items];
                       next[idx] = { ...item, time: e.target.value };
@@ -300,13 +327,16 @@ export const LandingPageBuilder: React.FC<LandingPageBuilderProps> = ({
                     }}
                   />
                   <Button
-                    danger
-                    size="small"
-                    icon={<Trash2 size={13} />}
-                    onClick={() => {
-                      updateSectionData(sec.id, { items: items.filter((_, i) => i !== idx) });
-                    }}
-                  />
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="text-red-600 shrink-0"
+                    onClick={() =>
+                      updateSectionData(sec.id, { items: items.filter((_, i) => i !== idx) })
+                    }
+                  >
+                    <Trash2 size={13} />
+                  </Button>
                 </div>
                 <Input
                   placeholder="Speaker name (optional)"
@@ -329,15 +359,17 @@ export const LandingPageBuilder: React.FC<LandingPageBuilderProps> = ({
               </div>
             ))}
             <Button
-              size="small"
-              icon={<Plus size={13} />}
+              type="button"
+              size="sm"
+              variant="outline"
               onClick={() =>
                 updateSectionData(sec.id, {
                   items: [...items, { time: '', title: '', speaker: '', description: '' }],
                 })
               }
             >
-              Add Schedule Slot
+              <Plus size={13} />
+              <span>Add Schedule Slot</span>
             </Button>
           </div>
         );
@@ -348,7 +380,7 @@ export const LandingPageBuilder: React.FC<LandingPageBuilderProps> = ({
         return (
           <div className="space-y-3">
             {items.map((sp, idx) => (
-              <div key={idx} className="p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-2">
+              <div key={idx} className="p-3 bg-white rounded-lg border border-slate-200 space-y-2">
                 <div className="flex gap-2 items-center">
                   <Input
                     placeholder="Speaker Name"
@@ -369,13 +401,16 @@ export const LandingPageBuilder: React.FC<LandingPageBuilderProps> = ({
                     }}
                   />
                   <Button
-                    danger
-                    size="small"
-                    icon={<Trash2 size={13} />}
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="text-red-600 shrink-0"
                     onClick={() =>
                       updateSectionData(sec.id, { items: items.filter((_, i) => i !== idx) })
                     }
-                  />
+                  >
+                    <Trash2 size={13} />
+                  </Button>
                 </div>
                 <Input
                   placeholder="Short bio"
@@ -387,22 +422,25 @@ export const LandingPageBuilder: React.FC<LandingPageBuilderProps> = ({
                   }}
                 />
                 <div className="flex items-center gap-2">
-                  <Upload
-                    showUploadList={false}
-                    accept="image/*"
-                    beforeUpload={(file) => {
-                      uploadAsset(file).then((url) => {
-                        const next = [...items];
-                        next[idx] = { ...sp, avatarUrl: url };
-                        updateSectionData(sec.id, { items: next });
-                      });
-                      return false;
-                    }}
-                  >
-                    <Button size="small" icon={<UploadOutlined />}>
-                      {sp.avatarUrl ? 'Change Photo' : 'Upload Photo'}
-                    </Button>
-                  </Upload>
+                  <label className="inline-flex items-center gap-1.5 border border-slate-200 bg-white hover:bg-slate-50 rounded-md px-2.5 py-1.5 text-xs font-medium cursor-pointer">
+                    <Upload size={13} />
+                    <span>{sp.avatarUrl ? 'Change Photo' : 'Upload Photo'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          uploadAsset(file).then((url) => {
+                            const next = [...items];
+                            next[idx] = { ...sp, avatarUrl: url };
+                            updateSectionData(sec.id, { items: next });
+                          });
+                        }
+                      }}
+                    />
+                  </label>
                   {sp.avatarUrl && (
                     <img
                       src={resolveAssetUrl(sp.avatarUrl)}
@@ -414,15 +452,17 @@ export const LandingPageBuilder: React.FC<LandingPageBuilderProps> = ({
               </div>
             ))}
             <Button
-              size="small"
-              icon={<Plus size={13} />}
+              type="button"
+              size="sm"
+              variant="outline"
               onClick={() =>
                 updateSectionData(sec.id, {
                   items: [...items, { name: '', role: '', bio: '', avatarUrl: '' }],
                 })
               }
             >
-              Add Speaker
+              <Plus size={13} />
+              <span>Add Speaker</span>
             </Button>
           </div>
         );
@@ -433,7 +473,7 @@ export const LandingPageBuilder: React.FC<LandingPageBuilderProps> = ({
         return (
           <div className="space-y-3">
             {items.map((sp, idx) => (
-              <div key={idx} className="p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-2">
+              <div key={idx} className="p-3 bg-white rounded-lg border border-slate-200 space-y-2">
                 <div className="flex gap-2">
                   <Input
                     placeholder="Sponsor Name"
@@ -454,42 +494,50 @@ export const LandingPageBuilder: React.FC<LandingPageBuilderProps> = ({
                     }}
                   />
                   <Button
-                    danger
-                    size="small"
-                    icon={<Trash2 size={13} />}
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="text-red-600 shrink-0"
                     onClick={() =>
                       updateSectionData(sec.id, { items: items.filter((_, i) => i !== idx) })
                     }
-                  />
-                </div>
-                <Upload
-                  showUploadList={false}
-                  accept="image/*"
-                  beforeUpload={(file) => {
-                    uploadAsset(file).then((url) => {
-                      const next = [...items];
-                      next[idx] = { ...sp, logoUrl: url };
-                      updateSectionData(sec.id, { items: next });
-                    });
-                    return false;
-                  }}
-                >
-                  <Button size="small" icon={<UploadOutlined />}>
-                    {sp.logoUrl ? 'Change Logo' : 'Upload Logo'}
+                  >
+                    <Trash2 size={13} />
                   </Button>
-                </Upload>
+                </div>
+                <label className="inline-flex items-center gap-1.5 border border-slate-200 bg-white hover:bg-slate-50 rounded-md px-2.5 py-1.5 text-xs font-medium cursor-pointer">
+                  <Upload size={13} />
+                  <span>{sp.logoUrl ? 'Change Logo' : 'Upload Logo'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) {
+                        uploadAsset(file).then((url) => {
+                          const next = [...items];
+                          next[idx] = { ...sp, logoUrl: url };
+                          updateSectionData(sec.id, { items: next });
+                        });
+                      }
+                    }}
+                  />
+                </label>
               </div>
             ))}
             <Button
-              size="small"
-              icon={<Plus size={13} />}
+              type="button"
+              size="sm"
+              variant="outline"
               onClick={() =>
                 updateSectionData(sec.id, {
                   items: [...items, { name: '', tier: 'Sponsor', logoUrl: '', website: '' }],
                 })
               }
             >
-              Add Sponsor
+              <Plus size={13} />
+              <span>Add Sponsor</span>
             </Button>
           </div>
         );
@@ -499,24 +547,23 @@ export const LandingPageBuilder: React.FC<LandingPageBuilderProps> = ({
         return (
           <div className="space-y-2.5">
             <Input
-              addonBefore="Venue Name"
+              placeholder="Venue Name"
               value={sec.data.venueName || ''}
               onChange={(e) => updateSectionData(sec.id, { venueName: e.target.value })}
             />
             <Input
-              addonBefore="Address"
+              placeholder="Address"
               value={sec.data.address || ''}
               onChange={(e) => updateSectionData(sec.id, { address: e.target.value })}
             />
-            <Input.TextArea
+            <Textarea
               rows={2}
               placeholder="Directions or arrival instructions..."
               value={sec.data.directionsNote || ''}
               onChange={(e) => updateSectionData(sec.id, { directionsNote: e.target.value })}
             />
             <Input
-              addonBefore="Map URL"
-              placeholder="https://maps.google.com/..."
+              placeholder="Map URL (https://maps.google.com/...)"
               value={sec.data.mapLink || ''}
               onChange={(e) => updateSectionData(sec.id, { mapLink: e.target.value })}
             />
@@ -528,7 +575,7 @@ export const LandingPageBuilder: React.FC<LandingPageBuilderProps> = ({
         return (
           <div className="space-y-3">
             {items.map((faq, idx) => (
-              <div key={idx} className="p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-2">
+              <div key={idx} className="p-3 bg-white rounded-lg border border-slate-200 space-y-2">
                 <div className="flex gap-2">
                   <Input
                     placeholder="Question"
@@ -540,15 +587,18 @@ export const LandingPageBuilder: React.FC<LandingPageBuilderProps> = ({
                     }}
                   />
                   <Button
-                    danger
-                    size="small"
-                    icon={<Trash2 size={13} />}
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="text-red-600 shrink-0"
                     onClick={() =>
                       updateSectionData(sec.id, { items: items.filter((_, i) => i !== idx) })
                     }
-                  />
+                  >
+                    <Trash2 size={13} />
+                  </Button>
                 </div>
-                <Input.TextArea
+                <Textarea
                   rows={2}
                   placeholder="Answer"
                   value={faq.answer}
@@ -561,13 +611,15 @@ export const LandingPageBuilder: React.FC<LandingPageBuilderProps> = ({
               </div>
             ))}
             <Button
-              size="small"
-              icon={<Plus size={13} />}
+              type="button"
+              size="sm"
+              variant="outline"
               onClick={() =>
                 updateSectionData(sec.id, { items: [...items, { question: '', answer: '' }] })
               }
             >
-              Add FAQ
+              <Plus size={13} />
+              <span>Add FAQ</span>
             </Button>
           </div>
         );
@@ -577,22 +629,22 @@ export const LandingPageBuilder: React.FC<LandingPageBuilderProps> = ({
         return (
           <div className="space-y-2.5">
             <Input
-              addonBefore="Contact Name"
+              placeholder="Contact Name"
               value={sec.data.contactName || ''}
               onChange={(e) => updateSectionData(sec.id, { contactName: e.target.value })}
             />
             <Input
-              addonBefore="Email"
+              placeholder="Email"
               value={sec.data.email || ''}
               onChange={(e) => updateSectionData(sec.id, { email: e.target.value })}
             />
             <Input
-              addonBefore="Phone"
+              placeholder="Phone"
               value={sec.data.phone || ''}
               onChange={(e) => updateSectionData(sec.id, { phone: e.target.value })}
             />
             <Input
-              addonBefore="Website"
+              placeholder="Website"
               value={sec.data.website || ''}
               onChange={(e) => updateSectionData(sec.id, { website: e.target.value })}
             />
@@ -606,122 +658,139 @@ export const LandingPageBuilder: React.FC<LandingPageBuilderProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-xl px-4 py-3">
         <div className="flex items-center gap-3">
           <span className="font-semibold text-slate-900">Landing Page Studio</span>
-          <Tag color="blue">{config.template_id.toUpperCase()} layout</Tag>
+          <Badge variant="blue">{config.template_id.toUpperCase()} layout</Badge>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={() => setShowSplitPreview((v) => !v)}>
+          <Button variant="outline" size="sm" onClick={() => setShowSplitPreview((v) => !v)}>
             {showSplitPreview ? 'Hide Live Preview' : 'Show Live Preview'}
           </Button>
-          <Button icon={<Eye size={14} />} onClick={() => setFullPreviewOpen(true)}>
-            Full Preview
+          <Button variant="outline" size="sm" onClick={() => setFullPreviewOpen(true)}>
+            <Eye size={14} />
+            <span>Full Preview</span>
           </Button>
-          <Button
-            type="primary"
-            icon={<Save size={14} />}
-            loading={saving}
-            onClick={handleSave}
-            className="bg-slate-900"
-          >
-            Save Landing Page
+          <Button size="sm" disabled={saving} onClick={handleSave}>
+            <Save size={14} />
+            <span>{saving ? 'Saving...' : 'Save Landing Page'}</span>
           </Button>
         </div>
       </div>
 
       <div className={`grid grid-cols-1 gap-5 ${showSplitPreview ? 'xl:grid-cols-12' : ''}`}>
-        {/* Left Editor Column */}
         <div className={showSplitPreview ? 'xl:col-span-6 space-y-4' : 'space-y-4'}>
-          <Card title="1. Template & Theme Appearance" size="small" className="border-slate-200 rounded-xl">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-4">
-              {(['modern', 'editorial', 'minimal'] as TemplateId[]).map((tpl) => (
-                <button
-                  key={tpl}
-                  type="button"
-                  onClick={() => setConfig((prev) => ({ ...prev, template_id: tpl }))}
-                  className={`p-3 rounded-lg border text-left cursor-pointer transition-all ${
-                    config.template_id === tpl
-                      ? 'border-blue-600 bg-blue-50 text-blue-900'
-                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
-                  }`}
-                >
-                  <div className="font-semibold capitalize text-sm">{tpl}</div>
-                  <div className="text-[11px] opacity-75">
-                    {tpl === 'modern'
-                      ? 'Full hero banner'
-                      : tpl === 'editorial'
-                        ? 'Split media hero'
-                        : 'Centered minimal'}
-                  </div>
-                </button>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3">
-              <label className="text-xs text-slate-600 block">
-                Primary Color
-                <input
-                  type="color"
-                  value={config.theme_config.primaryColor}
-                  onChange={(e) => updateTheme({ primaryColor: e.target.value })}
-                  className="block w-full h-9 mt-1 rounded cursor-pointer border border-slate-200"
-                />
-              </label>
-              <label className="text-xs text-slate-600 block">
-                Hero / Accent
-                <input
-                  type="color"
-                  value={config.theme_config.accentColor}
-                  onChange={(e) => updateTheme({ accentColor: e.target.value })}
-                  className="block w-full h-9 mt-1 rounded cursor-pointer border border-slate-200"
-                />
-              </label>
-              <label className="text-xs text-slate-600 block">
-                Background
-                <input
-                  type="color"
-                  value={config.theme_config.bgColor}
-                  onChange={(e) => updateTheme({ bgColor: e.target.value })}
-                  className="block w-full h-9 mt-1 rounded cursor-pointer border border-slate-200"
-                />
-              </label>
-              <label className="text-xs text-slate-600 block">
-                Text Color
-                <input
-                  type="color"
-                  value={config.theme_config.textColor}
-                  onChange={(e) => updateTheme({ textColor: e.target.value })}
-                  className="block w-full h-9 mt-1 rounded cursor-pointer border border-slate-200"
-                />
-              </label>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <div className="text-xs text-slate-600 mb-1">Typography Font</div>
-                <Select
-                  className="w-full"
-                  value={config.theme_config.fontFamily}
-                  onChange={(val) => updateTheme({ fontFamily: val })}
-                  options={FONT_OPTIONS.map((f) => ({ label: f, value: f }))}
-                />
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm">1. Template &amp; Theme Appearance</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {(['modern', 'editorial', 'minimal'] as TemplateId[]).map((tpl) => (
+                  <button
+                    key={tpl}
+                    type="button"
+                    onClick={() => setConfig((prev) => ({ ...prev, template_id: tpl }))}
+                    className={`p-3 rounded-lg border text-left transition-all ${
+                      config.template_id === tpl
+                        ? 'border-blue-600 bg-blue-50 text-blue-900'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="font-semibold capitalize text-sm">{tpl}</div>
+                    <div className="text-[11px] opacity-75">
+                      {tpl === 'modern'
+                        ? 'Full hero banner'
+                        : tpl === 'editorial'
+                          ? 'Split media hero'
+                          : 'Centered minimal'}
+                    </div>
+                  </button>
+                ))}
               </div>
-              <div>
-                <div className="text-xs text-slate-600 mb-1">Button Style</div>
-                <Select
-                  className="w-full"
-                  value={config.theme_config.buttonStyle}
-                  onChange={(val) => updateTheme({ buttonStyle: val })}
-                  options={[
-                    { label: 'Rounded', value: 'rounded' },
-                    { label: 'Pill', value: 'pill' },
-                    { label: 'Sharp', value: 'sharp' },
-                  ]}
-                />
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <label className="text-xs text-slate-600 block">
+                  Primary Color
+                  <input
+                    type="color"
+                    value={config.theme_config.primaryColor}
+                    onChange={(e) => updateTheme({ primaryColor: e.target.value })}
+                    className="block w-full h-9 mt-1 rounded cursor-pointer border border-slate-200"
+                  />
+                </label>
+                <label className="text-xs text-slate-600 block">
+                  Hero / Accent
+                  <input
+                    type="color"
+                    value={config.theme_config.accentColor}
+                    onChange={(e) => updateTheme({ accentColor: e.target.value })}
+                    className="block w-full h-9 mt-1 rounded cursor-pointer border border-slate-200"
+                  />
+                </label>
+                <label className="text-xs text-slate-600 block">
+                  Background
+                  <input
+                    type="color"
+                    value={config.theme_config.bgColor}
+                    onChange={(e) => updateTheme({ bgColor: e.target.value })}
+                    className="block w-full h-9 mt-1 rounded cursor-pointer border border-slate-200"
+                  />
+                </label>
+                <label className="text-xs text-slate-600 block">
+                  Text Color
+                  <input
+                    type="color"
+                    value={config.theme_config.textColor}
+                    onChange={(e) => updateTheme({ textColor: e.target.value })}
+                    className="block w-full h-9 mt-1 rounded cursor-pointer border border-slate-200"
+                  />
+                </label>
               </div>
-            </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <div className="text-xs text-slate-600 mb-1">Typography Font</div>
+                  <Select
+                    value={config.theme_config.fontFamily}
+                    onValueChange={(val) => updateTheme({ fontFamily: val })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {FONT_OPTIONS.map((f) => (
+                        <SelectItem key={f} value={f}>
+                          {f}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <div className="text-xs text-slate-600 mb-1">Button Style</div>
+                  <Select
+                    value={config.theme_config.buttonStyle}
+                    onValueChange={(val: 'rounded' | 'pill' | 'sharp') =>
+                      updateTheme({ buttonStyle: val })
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="rounded">Rounded</SelectItem>
+                      <SelectItem value="pill">Pill</SelectItem>
+                      <SelectItem value="sharp">Sharp</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            </CardContent>
           </Card>
 
-          <Card title="2. Hero Content & Highlights" size="small" className="border-slate-200 rounded-xl">
-            <div className="space-y-3">
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm">2. Hero Content &amp; Highlights</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
               <div>
                 <div className="text-xs text-slate-600 mb-1">Main Page Headline</div>
                 <Input
@@ -732,31 +801,36 @@ export const LandingPageBuilder: React.FC<LandingPageBuilderProps> = ({
               </div>
               <div>
                 <div className="text-xs text-slate-600 mb-1">Subheadline</div>
-                <Input.TextArea
+                <Textarea
                   rows={2}
                   value={config.subheadline}
                   onChange={(e) => setConfig((prev) => ({ ...prev, subheadline: e.target.value }))}
                 />
               </div>
               <div className="flex items-center gap-3">
-                <Upload
-                  showUploadList={false}
-                  accept="image/*"
-                  beforeUpload={(file) => {
-                    uploadAsset(file)
-                      .then((url) => updateTheme({ heroBannerUrl: url }))
-                      .catch((err) => message.error(extractErrorMessage(err)));
-                    return false;
-                  }}
-                >
-                  <Button size="small" icon={<UploadOutlined />}>
-                    Upload Custom Hero Banner
-                  </Button>
-                </Upload>
+                <label className="inline-flex items-center gap-1.5 border border-slate-200 bg-white hover:bg-slate-50 rounded-md px-3 py-1.5 text-xs font-medium cursor-pointer">
+                  <Upload size={13} />
+                  <span>Upload Custom Hero Banner</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) {
+                        uploadAsset(file)
+                          .then((url) => updateTheme({ heroBannerUrl: url }))
+                          .catch((err) => toast.error(extractErrorMessage(err)));
+                      }
+                    }}
+                  />
+                </label>
                 {config.theme_config.heroBannerUrl && (
                   <Button
-                    size="small"
-                    danger
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="text-red-600"
                     onClick={() => updateTheme({ heroBannerUrl: '' })}
                   >
                     Clear Custom Banner
@@ -768,37 +842,46 @@ export const LandingPageBuilder: React.FC<LandingPageBuilderProps> = ({
                 <div className="text-xs text-slate-600 mb-1">Event Highlights</div>
                 <div className="flex flex-wrap gap-1.5 mb-2">
                   {(config.highlights || []).map((h, i) => (
-                    <Tag
+                    <span
                       key={i}
-                      closable
-                      onClose={() =>
-                        setConfig((prev) => ({
-                          ...prev,
-                          highlights: prev.highlights.filter((_, idx) => idx !== i),
-                        }))
-                      }
+                      className="inline-flex items-center gap-1 bg-slate-100 text-slate-800 text-xs font-medium px-2.5 py-1 rounded-full"
                     >
                       {h}
-                    </Tag>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setConfig((prev) => ({
+                            ...prev,
+                            highlights: prev.highlights.filter((_, idx) => idx !== i),
+                          }))
+                        }
+                        className="text-slate-500 hover:text-slate-900"
+                      >
+                        <X size={12} />
+                      </button>
+                    </span>
                   ))}
                 </div>
                 <div className="flex gap-2">
                   <Input
-                    size="small"
                     placeholder="Add highlight (e.g. Free Lunch)"
                     value={highlightDraft}
                     onChange={(e) => setHighlightDraft(e.target.value)}
-                    onPressEnter={() => {
-                      if (!highlightDraft.trim()) return;
-                      setConfig((prev) => ({
-                        ...prev,
-                        highlights: [...(prev.highlights || []), highlightDraft.trim()],
-                      }));
-                      setHighlightDraft('');
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        if (!highlightDraft.trim()) return;
+                        setConfig((prev) => ({
+                          ...prev,
+                          highlights: [...(prev.highlights || []), highlightDraft.trim()],
+                        }));
+                        setHighlightDraft('');
+                      }
                     }}
                   />
                   <Button
-                    size="small"
+                    type="button"
+                    variant="outline"
                     onClick={() => {
                       if (!highlightDraft.trim()) return;
                       setConfig((prev) => ({
@@ -812,92 +895,117 @@ export const LandingPageBuilder: React.FC<LandingPageBuilderProps> = ({
                   </Button>
                 </div>
               </div>
-            </div>
+            </CardContent>
           </Card>
 
-          <Card
-            title="3. Page Sections (Drag or use arrows to reorder)"
-            size="small"
-            className="border-slate-200 rounded-xl"
-          >
-            <DndContext
-              sensors={sensors}
-              collisionDetection={closestCenter}
-              onDragEnd={handleDragEnd}
-            >
-              <SortableContext
-                items={config.sections.map((s) => s.id)}
-                strategy={verticalListSortingStrategy}
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm">
+                3. Page Sections (Drag or use arrows to reorder)
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <DndContext
+                sensors={sensors}
+                collisionDetection={closestCenter}
+                onDragEnd={handleDragEnd}
               >
-                <div className="space-y-3">
-                  {config.sections.map((sec, idx) => (
-                    <SortableSectionWrapper key={sec.id} id={sec.id}>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <Input
-                          size="small"
-                          value={sec.title}
-                          onChange={(e) => updateSection(sec.id, { title: e.target.value })}
-                          className="w-44 sm:w-52 font-medium"
-                        />
-                        <div className="flex items-center gap-1.5">
-                          <Switch
-                            size="small"
-                            checked={sec.enabled}
-                            onChange={(val) => updateSection(sec.id, { enabled: val })}
-                          />
-                          <Button
-                            size="small"
-                            disabled={idx === 0}
-                            icon={<ArrowUp size={12} />}
-                            onClick={() => moveSection(idx, -1)}
-                          />
-                          <Button
-                            size="small"
-                            disabled={idx === config.sections.length - 1}
-                            icon={<ArrowDown size={12} />}
-                            onClick={() => moveSection(idx, 1)}
-                          />
-                          <Button
-                            size="small"
-                            danger
-                            icon={<Trash2 size={12} />}
-                            onClick={() => removeSection(sec.id)}
-                          />
-                        </div>
-                      </div>
-                      <Collapse
-                        ghost
-                        size="small"
-                        className="mt-1"
-                        items={[
-                          {
-                            key: 'edit',
-                            label: <span className="text-xs text-blue-600">Edit section content</span>,
-                            children: renderSectionEditor(sec),
-                          },
-                        ]}
-                      />
-                    </SortableSectionWrapper>
-                  ))}
-                </div>
-              </SortableContext>
-            </DndContext>
+                <SortableContext
+                  items={config.sections.map((s) => s.id)}
+                  strategy={verticalListSortingStrategy}
+                >
+                  <div className="space-y-3">
+                    {config.sections.map((sec, idx) => {
+                      const isExpanded = Boolean(expandedSections[sec.id]);
+                      return (
+                        <SortableSectionWrapper key={sec.id} id={sec.id}>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <Input
+                              value={sec.title}
+                              onChange={(e) => updateSection(sec.id, { title: e.target.value })}
+                              className="h-8 w-44 sm:w-52 font-medium text-sm"
+                            />
+                            <div className="flex items-center gap-1.5">
+                              <Switch
+                                checked={sec.enabled}
+                                onCheckedChange={(val) => updateSection(sec.id, { enabled: val })}
+                              />
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="icon"
+                                className="h-8 w-8"
+                                disabled={idx === 0}
+                                onClick={() => moveSection(idx, -1)}
+                              >
+                                <ArrowUp size={12} />
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="icon"
+                                className="h-8 w-8"
+                                disabled={idx === config.sections.length - 1}
+                                onClick={() => moveSection(idx, 1)}
+                              >
+                                <ArrowDown size={12} />
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="icon"
+                                className="h-8 w-8 text-red-600"
+                                onClick={() => removeSection(sec.id)}
+                              >
+                                <Trash2 size={12} />
+                              </Button>
+                            </div>
+                          </div>
 
-            <div className="flex gap-2 mt-4 pt-3 border-t border-slate-100">
-              <Select
-                value={addSectionType}
-                onChange={setAddSectionType}
-                className="flex-1"
-                options={SECTION_TEMPLATES.map((t) => ({ label: t.label, value: t.type }))}
-              />
-              <Button icon={<Plus size={14} />} onClick={addSection}>
-                Add Section
-              </Button>
-            </div>
+                          <button
+                            type="button"
+                            onClick={() => toggleExpand(sec.id)}
+                            className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 mt-2 hover:underline"
+                          >
+                            {isExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                            <span>{isExpanded ? 'Hide section content' : 'Edit section content'}</span>
+                          </button>
+
+                          {isExpanded && <div className="mt-3">{renderSectionEditor(sec)}</div>}
+                        </SortableSectionWrapper>
+                      );
+                    })}
+                  </div>
+                </SortableContext>
+              </DndContext>
+
+              <div className="flex gap-2 pt-3 border-t border-slate-100">
+                <div className="flex-1">
+                  <Select
+                    value={addSectionType}
+                    onValueChange={(v) => setAddSectionType(v as LandingSectionType)}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {SECTION_TEMPLATES.map((t) => (
+                        <SelectItem key={t.type} value={t.type}>
+                          {t.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <Button type="button" variant="outline" onClick={addSection}>
+                  <Plus size={14} />
+                  <span>Add Section</span>
+                </Button>
+              </div>
+            </CardContent>
           </Card>
         </div>
 
-        {/* Right Split Live Preview */}
         {showSplitPreview && (
           <div className="xl:col-span-6">
             <div className="border border-slate-300 rounded-xl overflow-hidden bg-white shadow-sm sticky top-20">
@@ -919,22 +1027,22 @@ export const LandingPageBuilder: React.FC<LandingPageBuilderProps> = ({
         )}
       </div>
 
-      <Modal
-        open={fullPreviewOpen}
-        onCancel={() => setFullPreviewOpen(false)}
-        footer={null}
-        width={1140}
-        title={`Landing Page Preview — ${event.title}`}
-        styles={{ body: { padding: 0, maxHeight: '80vh', overflowY: 'auto' } }}
-      >
-        <LandingPageRenderer
-          event={event}
-          landingPage={config}
-          formFields={formFields}
-          tickets={tickets}
-          previewMode
-        />
-      </Modal>
+      <Dialog open={fullPreviewOpen} onOpenChange={setFullPreviewOpen}>
+        <DialogContent className="max-w-6xl p-0 overflow-hidden">
+          <DialogHeader className="px-5 py-3 border-b border-slate-200 mb-0">
+            <DialogTitle>Landing Page Preview — {event.title}</DialogTitle>
+          </DialogHeader>
+          <div className="max-h-[82vh] overflow-y-auto">
+            <LandingPageRenderer
+              event={event}
+              landingPage={config}
+              formFields={formFields}
+              tickets={tickets}
+              previewMode
+            />
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
